@@ -1,5 +1,5 @@
 metadata:
-  last_updated: '2026-08-31'
+  last_updated: '2026-09-07'
 papers:
   trbi9RkAAAAJ:5nxA0vEk-isC:
     citations: 0
@@ -18,7 +18,7 @@ papers:
     title: 'Adam Reduces a Unique Form of Sharpness: Theoretical Insights Near the Minimizer Manifold'
     year: '2025'
   trbi9RkAAAAJ:d1gkVwhDpl0C:
-    citations: 35
+    citations: 36
     title: Exploring the robustness of in-context learning with noisy labels
     year: '2024'
   trbi9RkAAAAJ:u5HHmVD_uO8C:
@@ -30,6 +30,6 @@ papers:
     title: Does LLM Pre-Training Typically Occur at the Edge of Stability?
     year: '2026'
   trbi9RkAAAAJ:zYLM7Y9cAGgC:
-    citations: 10
+    citations: 11
     title: 'Larger Datasets Can Be Repeated More: A Theoretical Analysis of Multi-Epoch Scaling in Linear Regression'
     year: '2025'
