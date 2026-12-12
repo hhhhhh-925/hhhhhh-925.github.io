@@ -41,6 +41,11 @@ h1{font-size:23px;letter-spacing:-.4px;margin:12px 0 10px}p{color:#506a74;line-h
 iframe.priming{position:fixed;top:44px;left:0;width:100%;height:calc(100dvh - 44px);opacity:0;pointer-events:none}
 @media(max-width:680px){#liteLink{font-size:11px;padding:3px 5px}#st{display:none}#direct>div{padding:15px 10px 60px}#direct .card{padding:10px 12px}#direct h1{font-size:21px}}
 @media(max-width:388px){header{padding:0 3px}#lang,#liteLink,#reload,nav button{padding-inline:3px;font-size:10.5px}}
+#appHost{display:block;flex:1;width:100%;min-height:0;overflow:auto;overscroll-behavior:contain;scroll-padding-top:16px;isolation:isolate;background:#f5f6f3}
+#appHost[hidden]{display:none!important}
+body:has(#appHost:not([hidden])){overflow:hidden}
+@media(max-width:980px){#appHost{scroll-padding-top:50px}}
+@media print{#appHost{height:auto;overflow:visible}body{overflow:visible!important}}
 </style>
 </head>
 <body>
@@ -54,8 +59,9 @@ iframe.priming{position:fixed;top:44px;left:0;width:100%;height:calc(100dvh - 44
 <h1 id="title">需要完整的专属链接</h1>
 <p id="message">此页面只提供本地解密工具。请使用分享者给出的完整地址打开，保留井号和后面的字符。</p>
 <button id="retry" hidden>重新加载</button>
-<p lang="en">Open the full private link, including the part after the # sign, to decrypt this page in your browser.</p><noscript>请启用 JavaScript 和浏览器的 Web Crypto 功能。</noscript>
+<p id="englishHint" lang="en">Open the full private link, including the part after the # sign, to decrypt this page in your browser.</p><noscript>请启用 JavaScript 和浏览器的 Web Crypto 功能。</noscript>
 </main>
+<div id="appHost" hidden></div>
 <section id="direct" hidden></section>
 <iframe title="IdeaMarket" sandbox="allow-scripts" referrerpolicy="no-referrer" hidden></iframe>
 <script>
@@ -90,7 +96,7 @@ function clearFrame(){
  clearTimeout(watcher);rendering=false;loadingFrame++;screenView.classList.remove('priming')
 }
 function fail(title,detail,tryAgain=true){
- clearFrame();$('#direct').hidden=true;$('main').hidden=false;screenView.hidden=true;$('#title').textContent=title;$('#message').textContent=detail;$('#retry').hidden=!tryAgain
+ unmount();clearFrame();$('#direct').hidden=true;$('main').hidden=false;screenView.hidden=true;$('#title').textContent=title;$('#message').textContent=detail;$('#retry').hidden=!tryAgain
 }
 function plainView(html,automatic=false){
  // For the lightweight fallback only, reconstruct text and tables from verified ciphertext.
@@ -112,7 +118,7 @@ function plainView(html,automatic=false){
  const el=project(template.content.firstElementChild);
  if(!el||!el.querySelector('h1'))return false;
  const node=$('#direct'),y=node.scrollTop;
- clearFrame();node.replaceChildren(el);node.hidden=false;screenView.hidden=true;$('main').hidden=true;node.scrollTop=y;
+ unmount();clearFrame();node.replaceChildren(el);node.hidden=false;screenView.hidden=true;$('main').hidden=true;node.scrollTop=y;
  routeByPage.set('live','lite');history.replaceState(null,'',link('live','lite'));liteButton();
  text(automatic?tr('已切到简版','Using lite view'):tr('简版 ','Lite ')+timeText());
  return true
@@ -127,12 +133,101 @@ function painted(m){
  clearFrame();$('#direct').hidden=true;$('main').hidden=true;screenView.hidden=false;liteButton();
  text(tr('已显示 ','Visible ')+timeText())
 }
-function loadScreen(html){
+const verifiedKeys={"pub":"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEjXw3RCc8gms9Mf3gIdWn8yCXmsPGQj3VQwV3j5uBJV6u+nz5mOK2KEY07sEd3G17XZFKSy6+ycE++iKYirO/LA==","legacy":{"archive":["175dfab1f8880bd3fc9fbbb29523cd8d3b0509c8e61f71e837ce750efb3e2919"],"notes":["e691a00a9f4faccca11736d07308fe973c2c59eca9280614a7411f2815315439"],"live":["e27ed3e8fa91c02a9b7ef67ca47c841de0e6fa524105fe2a92ad9aefd0167c7f","9f7a5ca8718c8f05c491da0e2b8c2e77a45a46bcc5fc9814cd1455c7cf9b2f8c"],"replay":["5a38e02c01d807fdcbca95b32670dca6125979b21adf8f01fd1a1481842d6cf8"]}};
+const bytes64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+async function authentic(kind,html){
+ const m=html.match(/<!--verified-([A-Za-z0-9+/=]+)-->$/);
+ if(m){
+  const k=await crypto.subtle.importKey('spki',bytes64(verifiedKeys.pub),{name:'ECDSA',namedCurve:'P-256'},false,['verify']);
+  return crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},k,bytes64(m[1]),encoder.encode(kind+'\0'+html.slice(0,m.index)))
+ }
+ const h=new Uint8Array(await crypto.subtle.digest('SHA-256',encoder.encode(html)));
+ return verifiedKeys.legacy[kind]?.includes(Array.from(h,b=>b.toString(16).padStart(2,'0')).join(''))||false
+}
+const portal=$('#appHost');
+const focusApp=portal.attachShadow({mode:'open'});
+const useFrame=new URLSearchParams(location.search).has('frame');
+let bridge=null;
+function unmount(){
+ if(!bridge)return;
+ const a=bridge;bridge=null;a.end();focusApp.replaceChildren();portal.hidden=true
+}
+function mount(html,serial){
+ unmount();
+ const parsed=new DOMParser().parseFromString(html,'text/html');
+ const scripts=[...parsed.querySelectorAll('script:not([type]),script[type="text/javascript"]')];
+ if(scripts.length!==1)return false;
+ const code=scripts[0].textContent;scripts[0].remove();
+ const page=document.createElement('html');page.className='appRoot';page.lang=tr('zh-CN','en');
+ page.dataset.ui=en?'en':'zh';page.dataset.route=validRoute(routeByPage.get(active)||'');page.dataset.embedded='1';
+ const sheet=document.createElement('style');
+ sheet.textContent=[...parsed.querySelectorAll('head style')].map(t=>t.textContent.replaceAll(':root','.appRoot')).join('\n')+
+ '\nhtml.appRoot{display:block;width:100%;min-height:100%;overflow:visible}html.appRoot>body{display:flow-root;margin:0}html.appRoot #progress{top:44px}';
+ const body=document.createElement('body');body.replaceChildren(...parsed.body.childNodes);
+ page.append(sheet,body);focusApp.replaceChildren(page);
+ portal.hidden=false;portal.scrollTop=0;screenView.hidden=true;$('#direct').hidden=true;$('main').hidden=true;
+ const stopAll=new AbortController(),intervals=new Set(),listeners=[];
+ const listen=(o,k,f,opt={})=>o.addEventListener(k,f,{...(typeof opt==='object'?opt:{capture:!!opt}),signal:stopAll.signal});
+ const up={postMessage:m=>queueMicrotask(()=>{if(bridge===inst)receive(m)})};
+ const jump=(...args)=>portal.scrollTo(...args);
+ const doc={
+  documentElement:page,body,
+  get hidden(){return document.hidden},get title(){return document.title},set title(t){document.title=t},
+  createElement:t=>document.createElement(t),
+  createElementNS:(n,t)=>document.createElementNS(n,t),
+  querySelector:s=>focusApp.querySelector(s),querySelectorAll:s=>focusApp.querySelectorAll(s),
+  getElementById:id=>focusApp.getElementById(id),
+  addEventListener:(k,fn,opt)=>listen(k==='visibilitychange'?document:focusApp,k,fn,opt)
+ };
+ const win={parent:up,DecompressionStream:window.DecompressionStream,get scrollY(){return portal.scrollTop},scrollTo:jump,
+  addEventListener(k,fn,opt){
+   if(k==='message'){listeners.push(fn);return}
+   if(k==='hashchange')return;
+   if(k==='keydown'){
+    listen(focusApp,k,fn,opt);
+    listen(window,k,e=>{if(!e.composedPath().includes(portal)&&!e.target.closest('button,select,input,textarea,summary'))fn(e)},opt);return
+   }
+   listen(k==='scroll'?portal:window,k,fn,opt)
+  }};
+ const inst={
+   end(){stopAll.abort();for(const x of intervals)clearInterval(x);for(const t of focusApp.querySelectorAll('dialog[open]'))t.close()},
+   language(){page.dataset.ui=en?'en':'zh';for(const f of listeners)f({source:up,data:{type:'locale',lang:page.dataset.ui}})},
+   run:[doc,win,up,jump,(fn,n,...args)=>{const x=setInterval(fn,n,...args);intervals.add(x);return x}]
+ };
+ bridge=inst;
+ // Only authenticated app code may run here. No eval or untrusted HTML as executable text.
+ const launch=document.createElement('script');
+ launch._im=inst.run;
+ launch.textContent='(function(document,window,parent,scrollTo,setInterval){"use strict";let scrollY=window.scrollY;window.addEventListener("scroll",function(){scrollY=window.scrollY},{passive:true});\n'+code+'\n})(...document.currentScript._im);';
+ document.head.append(launch);launch.remove();
+ function check(){
+  if(bridge!==inst||!rendering||loadingFrame!==serial)return;
+  const h=focusApp.querySelector('h1,main h2,#root h2');
+  if(h&&h.textContent.trim()&&h.getBoundingClientRect().height>0&&body.innerText.length>45){
+    clearFrame();liteButton();text(tr('已打开 ','Open ')+timeText());return
+  }
+  requestAnimationFrame(check)
+ }
+ watcher=setTimeout(()=>{
+  if(bridge!==inst||!rendering)return;
+  unmount();
+  if(active==='live'&&plainView(html,true))return;
+  loadScreen(html,true)
+ },active==='replay'?10000:3000);
+ check();
+ return true
+}
+
+function loadScreen(html,forceFrame=false){
  clearFrame();const serial=loadingFrame;
  pending='';hold=false;reading=false;
  html=html.replace(/data-ui="(en|zh)"/,'data-ui="'+(en?'en':'zh')+'"');
  lastHTML=html;
  if(active==='live'&&routeByPage.get('live')==='lite'&&plainView(html))return;
+ if(!forceFrame&&!useFrame){
+  rendering=true;
+  try{if(mount(html,serial))return}catch{unmount()}
+ }
  const signal='<script>(function(){var n=0;function ready(){var h=document.querySelector("h1,main h2,#root h2,#root h3");var ok=!!(h&&h.textContent.trim()&&h.getBoundingClientRect().height&&document.body.innerText.length>45);if(ok||++n>70){parent.postMessage({type:"visible",serial:'+serial+',ok:ok},"*");return}setTimeout(ready,90)}ready()})()<\/script>';
  const end=html.lastIndexOf('</body>');
  const doc=end<0?html+signal:html.slice(0,end)+signal+html.slice(end);
@@ -180,6 +275,8 @@ async function refresh(force=false,sub='',useCache=false){
   const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:nonce,additionalData:encoder.encode('ideamarket:v1:'+which),tagLength:128},key,b.slice(12));
   const html=await new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
   if(request!==stamp)return;
+  if(!(await authentic(which,html)))throw new DOMException('Invalid signature','OperationError');
+  if(request!==stamp)return;
   if(which==='live'){
     const generation=Number(html.match(/data-generation="([0-9]+)"/)?.[1]||0);
     if(generation<seen){text(tr('等待更新','Waiting for an update'));return}
@@ -192,7 +289,7 @@ async function refresh(force=false,sub='',useCache=false){
   loadScreen(view)
  }catch(e){
   if(request!==stamp)return;
-  if(force&&screenView.hidden&&$('#direct').hidden){
+  if(force&&screenView.hidden&&$('#direct').hidden&&portal.hidden){
    if(e.name==='OperationError')fail(tr('无法验证这份记录','Could not verify this record'),tr('请确认使用了正确的完整链接。当前内容无法通过密钥校验。','Check that the complete private link is correct. This key could not verify the record.'));
    else fail(tr('暂时没取到这份记录','Unable to load this record'),tr('这份加密记录可能仍在发布，或当前网络无法连接 GitHub 的文件服务。请稍后更新。','The update may be in progress or GitHub file hosting may be unavailable on this connection. Please retry.'))
   }
@@ -212,7 +309,7 @@ function manual(){if(pending){loadScreen(pending)}else refresh(true,routeByPage.
 function switchLocale(){
  en=!en;language();const sub=routeByPage.get(active)||'';
  history.replaceState(null,'',link(active,sub));text(tr('中文','English'));
- if(!$('#direct').hidden&&!rendering){liteButton();return}if(screenView.hidden||loading||rendering){openPage(active,sub);return}
+ if(bridge){bridge.language();return}if(!$('#direct').hidden&&!rendering){liteButton();return}if(screenView.hidden||loading||rendering){openPage(active,sub);return}
  screenView.contentWindow.postMessage({type:'locale',lang:en?'en':'zh'},'*');
 }
 $('#lang').onclick=switchLocale;
@@ -231,8 +328,10 @@ window.addEventListener('popstate',()=>{
 window.addEventListener('message',e=>{
  if(e.source!==screenView.contentWindow||!e.data||typeof e.data!=='object')return;
  const m=e.data;
- if(m.type==='visible'){painted(m);return}
- if(screenView.hidden)return;
+ if(!bridge&&m.type==='visible'){painted(m);return}
+ if(screenView.hidden)return;receive(m)
+});
+function receive(m){
  if(m.type==='view'&&names.includes(m.page))openPage(m.page,validRoute(m.sub),true);
  if(m.type==='locale'&&['en','zh'].includes(m.lang)&&(m.lang==='en')!==en)switchLocale();
  if(m.type==='read'){reading=!!m.on;if(!reading&&!hold&&pending){loadScreen(pending)}}
@@ -244,7 +343,7 @@ window.addEventListener('message',e=>{
     try{const h=link(active,m.route);if(h!==location.hash)history[m.push?'pushState':'replaceState'](null,'',h)}catch{}
     if(m.copy){if(!navigator.clipboard)return text(tr('请复制地址栏','Copy from address bar'));navigator.clipboard.writeText(location.href).then(()=>text(tr('已复制专属链接','Private link copied'))).catch(()=>text(tr('请复制地址栏','Copy from address bar')))}
  }
-});
+}
 for(const b of document.querySelectorAll('nav button'))b.onclick=()=>{const k=b.dataset.page;openPage(k,active===k?'':routeByPage.get(k)||'',active!==k)};
 $('#retry').onclick=$('#reload').onclick=manual;
 async function init(){
@@ -252,7 +351,7 @@ async function init(){
  if(!window.crypto?.subtle||!window.DecompressionStream||!window.AbortSignal?.timeout){fail('需要新版浏览器','请在支持 Web Crypto 和 DecompressionStream 的新版 Chrome、Edge、Firefox 或 Safari 中打开。',false);return}
  const bytes=Uint8Array.from(atob(fragment.replace(/-/g,'+').replace(/_/g,'/')+'='),c=>c.charCodeAt(0));
  key=await crypto.subtle.importKey('raw',bytes,'AES-GCM',false,['decrypt']);
- $('header').hidden=false;openPage(active,route);
+ $('#englishHint').hidden=true;$('header').hidden=false;openPage(active,route);
  setInterval(()=>refresh(false,routeByPage.get(active)||''),30000);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh(false,routeByPage.get(active)||'')})
 }
