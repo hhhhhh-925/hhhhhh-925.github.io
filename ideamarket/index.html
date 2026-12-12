@@ -60,7 +60,7 @@ iframe.priming{position:fixed;top:44px;left:0;width:100%;height:calc(100dvh - 44
 <iframe title="IdeaMarket" sandbox="allow-scripts" referrerpolicy="no-referrer" hidden></iframe>
 <script>
 "use strict";
-const $=q=>document.querySelector(q),screenView=$('iframe'),statusLine=$('#st');
+const $=q=>document.querySelector(q),statusLine=$('#st');let screenView=$('iframe');
 const repo='hhhhhh-925/hhhhhh-925.github.io',branch='ideamarket-data';
 const names=['live','archive','replay','notes'],parts=window.location.hash.slice(1).split('/'),fragment=parts.shift();
 let en=parts[0]==='en';if(en)parts.shift();
@@ -139,8 +139,11 @@ function loadScreen(html){
  if(screenView.hidden||!$('#direct').hidden)screenView.classList.add('priming');
  rendering=true;text(tr('正在显示…','Rendering…'));
  const id=serial;
- screenView.hidden=false;
- screenView.srcdoc=doc;
+ // Mount a new, already populated sandbox. Reusing a frame for srcdoc appends
+ // a second back-stack entry for every tab and live refresh in Chromium.
+ const nextView=screenView.cloneNode(false);
+ nextView.hidden=false;nextView.srcdoc=doc;
+ screenView.replaceWith(nextView);screenView=nextView;
  watcher=setTimeout(()=>painted({serial:id,ok:false}),active==='replay'?20000:9000)
 }
 async function fetchSource(which,latest=false){
@@ -216,7 +219,7 @@ $('#lang').onclick=switchLocale;
 $('#liteLink').onclick=()=>{
  if(active!=='live')return;
  const lite=routeByPage.get('live')==='lite'||!$('#direct').hidden;
- if(!lite&&lastHTML&&plainView(lastHTML))return;
+ if(!lite&&lastHTML&&plainView(lastHTML)){pending='';return}
  openPage('live',lite?'':'lite',true)
 };
 $('#direct').addEventListener('scroll',()=>{if(!$('#direct').hidden)reading=$('#direct').scrollTop>90||!!$('#direct details[open]')},{passive:true});
