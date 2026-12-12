@@ -51,12 +51,72 @@ body:has(#appHost:not([hidden])){overflow:hidden}
 @media(max-width:660px){header{height:68px;display:grid;grid-template-columns:auto minmax(0,1fr) auto auto auto;grid-template-rows:33px 35px;gap:0 5px;padding:0 9px}header b{display:block;grid-row:1;grid-column:1;font-size:13px}nav{grid-column:1/-1;grid-row:2;display:flex;gap:0;min-width:0}nav button{min-width:0;font-size:12px;padding:0 2px;flex:1 1 auto;border-radius:0}#st{display:block;grid-row:1;grid-column:2;max-width:100%;font-size:10px;line-height:1.3}#lang,#reload,#liteLink{font-size:11px;padding:3px 6px;line-height:1.3}#lang{grid-row:1;grid-column:4}#reload{grid-row:1;grid-column:5}#liteLink{grid-row:1;grid-column:3}iframe.priming{top:68px;height:calc(100dvh - 68px)}}
 @media(max-width:385px){header{padding-inline:5px}nav button{font-size:11.5px}html[lang=en] nav button{font-size:11px}}
 @media print{header{display:none!important}}
+@media(min-width:661px) and (max-width:1010px){header{gap:6px;padding:0 8px}nav{gap:1px}header b{display:none}nav button{padding-inline:7px}#st{max-width:12vw;overflow:hidden;text-overflow:ellipsis}}
+@media(min-width:661px) and (max-width:797px){#st{max-width:58px}nav button{font-size:12px;padding-inline:6px}#lang,#reload,#liteLink{font-size:12px;padding-inline:5px}}
+@media(max-width:660px){nav button{padding-inline:2px;flex:auto}}
+@media(max-width:370px){nav button,html[lang=en] nav button{font-size:10.5px;padding-inline:1px}}
+/* IdeaMarket design begins */
+/* The reader contains no research data. Its two crossed strokes recur in the price view. */
+:root{--paper:#fff;--ink:#182c43;--quiet:#4e6176;--mark:#234ccc;--wash:#eff4fe;--hair:#d8e2ed;--ui:"Avenir Next","Segoe UI","PingFang SC","Noto Sans CJK SC","Microsoft YaHei",Arial,sans-serif;--rail:58px}
+body{font:14px/1.55 var(--ui);color:var(--ink);background:#f3f6fa;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+#appHost{background:white;scroll-padding-top:12px}
+header{background:white;color:var(--ink);height:var(--rail);padding-inline:max(22px,calc((100vw - 1380px)/2));gap:12px;border-bottom:1px solid var(--hair);z-index:3}
+header b{display:flex;align-items:center;gap:8px;font-size:19px;font-weight:720;letter-spacing:-.6px;line-height:1.2;margin-right:clamp(4px,2.3vw,38px);white-space:nowrap}
+header b:before,main small:before{display:inline-block;content:"";width:33px;height:30px;vertical-align:middle;flex:none;background:center/contain no-repeat url("data:image/svg+xml,%3Csvg width='36' height='32' xmlns='http://www.w3.org/2000/svg' fill='none' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8 13 8 23 24 33 24' stroke='%23007169'/%3E%3Cpath d='M3 24 13 24 23 8 29 8' stroke='%23234ccc'/%3E%3Ccircle cx='32' cy='8' r='3.4' fill='%23234ccc'/%3E%3C/svg%3E")}
+header nav{gap:clamp(7px,1.15vw,21px);height:100%}
+nav button{position:relative;font-size:14px;color:var(--quiet);padding-inline:7px;line-height:1.4;font-weight:500}
+nav button[aria-pressed=true]{color:var(--mark);font-weight:680;box-shadow:none}
+nav button[aria-pressed=true]:after{position:absolute;bottom:-1px;left:6px;right:6px;background:currentColor;border-radius:2px 2px 0 0;height:3px;content:""}
+button:hover{background:var(--wash);color:var(--mark)}
+nav button:hover{background:transparent}
+button:focus-visible{outline:2px solid var(--mark);outline-offset:-1px}
+#st{color:var(--quiet);font-size:12px;letter-spacing:0}
+#st.err{color:#aa3955}
+#reload,#lang,#liteLink{font:570 13px/1.45 var(--ui);padding:5px 10px;border-radius:6px;border:1px solid var(--hair);color:#314861;min-width:38px}
+#lang{border-color:transparent}
+#liteLink{background:#f3f6fa;border-color:transparent}
+#reload:hover,#lang:hover,#liteLink:hover{background:var(--wash);color:var(--mark)}
+iframe.priming{top:var(--rail);height:calc(100dvh - var(--rail))}
+main{max-width:520px;border:none;border-radius:12px;background:white;padding:42px;width:calc(100vw - 32px);box-shadow:0 8px 38px #1527400c}
+main small{display:inline-flex;align-items:center;color:var(--mark);font-size:13px;gap:10px}
+main h1{margin:20px 0 10px;color:var(--ink);font-size:clamp(21px,3vw,27px);font-weight:660}
+main p{color:#40546c;font-size:15px;line-height:1.75}
+main #englishHint{font-size:14px;color:var(--quiet);margin-top:1em}#retry{background:var(--mark);color:white}
+#direct{background:white}#direct>div{max-width:960px}#direct .card{border:0;padding:8px 0;border-radius:0}#direct details summary{color:var(--mark)}#direct .pct{font:600 14px var(--ui)}#direct .litebar{height:4px}#direct h1{color:var(--ink)}
+@media(min-width:661px) and (max-width:1120px){
+ header{padding-inline:14px;gap:6px}header b{margin-right:9px;font-size:16px;gap:5px}header b:before{width:25px}header nav{gap:5px}nav button{font-size:13px;padding-inline:7px}#st{max-width:12vw;overflow:hidden;text-overflow:ellipsis}#lang,#liteLink,#reload{font-size:12px;padding:5px 7px}
+}
+@media(min-width:661px) and (max-width:938px){
+ header b{font-size:0;gap:0}header b span{display:none}header nav{gap:1px}nav button{padding-inline:6px}#st{max-width:70px}header{padding-inline:9px}#lang,#liteLink,#reload{padding-inline:5px}
+}
+@media(min-width:661px) and (max-width:766px){
+ header b{display:none}header nav{flex:1;justify-content:space-between}#st{display:none}nav button{padding-inline:4px;font-size:12.5px}
+}
+@media(max-width:660px){
+ :root{--rail:82px}
+ header{height:var(--rail);grid-template-rows:43px 39px;padding:0 12px;gap:0 5px}
+ header b{grid-column:1;grid-row:1;display:flex;gap:5px;margin-right:0;font-size:16px;letter-spacing:-.5px}
+ header b:before{width:26px;height:24px}
+ header nav{display:flex;gap:0;justify-content:space-between}
+ nav button,html[lang=en] nav button{font-size:12.5px;letter-spacing:0;flex:0 1 auto;padding:0 1px;min-height:34px}
+ nav button[aria-pressed=true]:after{left:0;right:0;bottom:0}
+ #lang,#reload,#liteLink{font-size:12px;line-height:1.3;min-height:30px;padding:4px 6px;min-width:31px}
+ #st{margin:0;text-align:right;font-size:10px;max-width:none;min-width:0}
+ #direct>div{padding-inline:18px}
+ main{padding:26px}
+}
+@media(max-width:395px){header{padding-inline:9px}nav button,html[lang=en] nav button{font-size:12px}#st{font-size:10px}}
+@media(max-width:354px){header{gap:0 2px;padding-inline:7px}nav button,html[lang=en] nav button{font-size:11px;padding:0}#st{display:none}header b{font-size:15px}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+@media print{header{display:none!important}body{height:auto}main{box-shadow:none}}
+
+/* IdeaMarket design ends */
 </style>
 </head>
 <body>
 <header hidden>
 <b>IdeaMarket</b>
-<nav><button data-page="live">现场</button><button data-page="archive">实验档案</button><button data-page="replay">市场回放</button><button data-page="evolution">机制演变</button><button data-page="notes">研究报告</button></nav>
+<nav><button data-page="home">首页</button><button data-page="live">现场</button><button data-page="archive">实验档案</button><button data-page="replay">市场回放</button><button data-page="evolution">机制演变</button><button data-page="notes">研究报告</button></nav>
 <span id="st" aria-live="polite">已加密</span><button id="liteLink" hidden>简版</button><button id="lang" title="中文 / English" aria-label="中文 / English">EN</button><button id="reload">更新</button>
 </header>
 <main>
@@ -73,11 +133,11 @@ body:has(#appHost:not([hidden])){overflow:hidden}
 "use strict";
 const $=q=>document.querySelector(q),statusLine=$('#st');let screenView=$('iframe');
 const repo='hhhhhh-925/hhhhhh-925.github.io',branch='ideamarket-data';
-const names=['live','archive','replay','evolution','notes'],parts=window.location.hash.slice(1).split('/'),fragment=parts.shift();
+const names=['home','live','archive','replay','evolution','notes'],parts=window.location.hash.slice(1).split('/'),fragment=parts.shift();
 let en=parts[0]==='en';if(en)parts.shift();
 const tr=(a,b)=>en?b:a;
 const routeByPage=new Map(),cache=new Map();
-const pageName=k=>({live:tr('现场','Live'),archive:tr('实验档案','Archive'),replay:tr('市场回放','Replay'),evolution:tr('机制演变','Evolution'),notes:tr('研究报告','Report')})[k];
+const pageName=k=>({home:tr('首页','Home'),live:tr('现场','Live'),archive:tr('实验档案','Archive'),replay:tr('市场回放','Replay'),evolution:tr('机制演变','Evolution'),notes:tr('研究报告','Report')})[k];
 function liteButton(){
  const v=$('#liteLink');v.hidden=active!=='live';
  v.textContent=routeByPage.get('live')==='lite'||!$('#direct').hidden?tr('互动','Charts'):tr('简版','Lite')
@@ -90,7 +150,7 @@ function language(){
 }
 
 const initialView=parts.shift();
-let active=names.includes(initialView)?initialView:'live',key=null,last='',stamp=0,reading=false,hold=false,done=false,pending='',loading=false,seen=0;
+let active=names.includes(initialView)?initialView:'home',key=null,last='',stamp=0,reading=false,hold=false,done=false,pending='',loading=false,seen=0;
 const encoder=new TextEncoder();
 const validRoute=route=>route&&/^[a-zA-Z0-9_-]+(\/[a-zA-Z0-9_-]*){0,8}$/.test(route)?route:'';
 const route=validRoute(parts.join('/'));
@@ -227,6 +287,8 @@ function loadScreen(html,forceFrame=false){
  clearFrame();const serial=loadingFrame;
  pending='';hold=false;reading=false;
  html=html.replace(/data-ui="(en|zh)"/,'data-ui="'+(en?'en':'zh')+'"');
+ // A queued live refresh may predate an in-page room switch.
+ html=html.replace(/^(<html [^>]*?data-route=")[^"]*"/m,(_,start)=>start+validRoute(routeByPage.get(active)||'')+'"');
  lastHTML=html;
  if(active==='live'&&routeByPage.get('live')==='lite'&&plainView(html))return;
  if(!forceFrame&&!useFrame){
@@ -328,7 +390,7 @@ $('#direct').addEventListener('scroll',()=>{if(!$('#direct').hidden)reading=$('#
 $('#direct').addEventListener('toggle',()=>{if(!$('#direct').hidden)reading=$('#direct').scrollTop>90||!!$('#direct details[open]')},true);
 window.addEventListener('popstate',()=>{
  const a=location.hash.slice(1).split('/');if(a.shift()!==fragment){location.reload();return}
- en=a[0]==='en';if(en)a.shift();const view=a.shift();openPage(names.includes(view)?view:'live',validRoute(a.join('/')))
+ en=a[0]==='en';if(en)a.shift();const view=a.shift();openPage(names.includes(view)?view:'home',validRoute(a.join('/')))
 });
 window.addEventListener('message',e=>{
  if(e.source!==screenView.contentWindow||!e.data||typeof e.data!=='object')return;
@@ -343,7 +405,7 @@ function receive(m){
  if(m.type==='hold'){hold=!!m.on;text(hold?tr('暂停刷新','Paused'):tr('自动刷新','Auto-refresh'));if(!hold)manual()}
  if(m.type==='update')manual();
  if(m.type==='done'&&active==='live')done=!!m.on;
- if(m.type==='route'&&active!=='live'&&validRoute(m.route)){
+ if(m.type==='route'&&validRoute(m.route)){
     routeByPage.set(active,m.route);
     try{const h=link(active,m.route);if(h!==location.hash)history[m.push?'pushState':'replaceState'](null,'',h)}catch{}
     if(m.copy){if(!navigator.clipboard)return text(tr('请复制地址栏','Copy from address bar'));navigator.clipboard.writeText(location.href).then(()=>text(tr('已复制专属链接','Private link copied'))).catch(()=>text(tr('请复制地址栏','Copy from address bar')))}
