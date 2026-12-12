@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow,noarchive,nosnippet">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src https://raw.githubusercontent.com https://api.github.com 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; frame-src 'self' blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>IdeaMarket · 专属查看</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}body{margin:0;font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,"PingFang SC","Noto Sans CJK SC",sans-serif;color:#17313d;background:#f5f6f3;display:flex;flex-direction:column;height:100vh;height:100dvh}header{display:flex;align-items:center;gap:12px;padding:0 18px;color:#fff;background:#112e39;height:44px;flex:none}
+header b{font-size:15px;letter-spacing:-.2px}nav{display:flex;align-items:stretch;height:100%;gap:5px}
+button{font:inherit;font-size:13px;color:inherit;background:transparent;border:none;border-radius:5px;padding:6px 11px;cursor:pointer;white-space:nowrap}
+button:hover{background:#294954}button:focus-visible{outline:2px solid #55b994}button[aria-pressed=true]{color:#8df0c7;box-shadow:inset 0 -3px #65d3ae;border-radius:0}
+#st{font-size:12px;margin-left:auto;color:#d2e5e6;white-space:nowrap}#reload{border:1px solid #68818b;padding:3px 9px}
+iframe{width:100%;min-height:0;flex:1;display:block;border:none}
+main{margin:auto;max-width:490px;width:94%;border-radius:15px;background:white;padding:30px 32px;border:1px solid #dce3de}
+h1{font-size:23px;letter-spacing:-.4px;margin:12px 0 10px}p{color:#506a74;line-height:1.85;margin:0 0 8px}small{color:#00765f;font-weight:600}
+#retry{background:#0c6959;color:white;margin-top:12px;padding:10px 15px}
+[hidden]{display:none!important}
+@media(max-width:720px){header{gap:4px;padding:0 7px;height:41px}header b{display:none}button{font-size:12px;padding:4px 7px}nav{gap:0}#st{font-size:10px;max-width:32%;overflow:hidden;text-overflow:ellipsis}#reload{font-size:11px;padding:3px 7px}main{padding:20px}h1{font-size:20px}}
+</style>
+</head>
+<body>
+<header hidden>
+<b>IdeaMarket</b>
+<nav><button data-page="live">现场</button><button data-page="replay">市场回放</button><button data-page="notes">研究报告</button></nav>
+<span id="st" aria-live="polite">已加密</span><button id="reload">更新</button>
+</header>
+<main>
+<small>IdeaMarket　/　专属查看</small>
+<h1 id="title">需要完整的专属链接</h1>
+<p id="message">此页面只提供本地解密工具。请使用分享者给出的完整地址打开，保留井号和后面的字符。</p>
+<button id="retry" hidden>重新加载</button>
+<noscript>请启用 JavaScript 和浏览器的 Web Crypto 功能。</noscript>
+</main>
+<iframe title="IdeaMarket" sandbox="allow-scripts" referrerpolicy="no-referrer" hidden></iframe>
+<script>
+"use strict";
+const $=q=>document.querySelector(q),screenView=$('iframe'),statusLine=$('#st');
+const repo='hhhhhh-925/hhhhhh-925.github.io',branch='ideamarket-data';
+const names=['live','replay','notes'],parts=window.location.hash.slice(1).split('/'),fragment=parts.shift();
+const initialView=parts.shift();
+let active=names.includes(initialView)?initialView:'live',key=null,last='',stamp=0,reading=false,hold=false,done=false,pending='',loading=false,seen=0;
+const encoder=new TextEncoder();
+const validRoute=route=>route&&/^[a-zA-Z0-9_-]+(\/[a-zA-Z0-9_-]*){0,8}$/.test(route)?route:'';
+const route=validRoute(parts.join('/'));
+function text(s){statusLine.textContent=s}
+function link(k,sub=''){return '#'+fragment+(k==='live'&&!sub?'':'/'+k+(sub?'/'+sub:''))}
+function fail(title,detail,tryAgain=true){
+ $('main').hidden=false;screenView.hidden=true;$('#title').textContent=title;$('#message').textContent=detail;$('#retry').hidden=!tryAgain
+}
+function loadScreen(html){
+ screenView.srcdoc=html;screenView.hidden=false;$('main').hidden=true;pending='';hold=false;reading=false
+}
+async function fetchSource(which,latest=false){
+ const tick=Math.floor(Date.now()/30000);
+ const filename=which+'.bin';
+ const sources=['https://raw.githubusercontent.com/'+repo+'/'+branch+'/'+filename+'?v='+tick,
+ 'https://api.github.com/repos/'+repo+'/contents/'+filename+'?ref='+branch+'&v='+tick];
+ for(const url of sources){
+   try{
+    const api=url.startsWith('https://api.github.com/');
+    const rsp=await fetch(url,{cache:'no-store',mode:'cors',credentials:'omit',referrerPolicy:'no-referrer',headers:api?{Accept:'application/vnd.github.raw+json'}:{},signal:AbortSignal.timeout(latest?11000:24000)});
+    if(!rsp.ok)continue;
+    const payload=new Uint8Array(await rsp.arrayBuffer());if(payload.length>28)return payload
+   }catch{}
+ }
+ throw new Error('unavailable')
+}
+function timeText(){return new Date().toLocaleTimeString('zh-CN',{hour12:false,hour:'2-digit',minute:'2-digit',second:'2-digit'})}
+async function refresh(force=false,sub=''){
+ if(!key||loading&&!force)return;
+ if(!force&&(document.hidden||done||active!=='live'))return;
+ const request=++stamp,which=active;loading=true;
+ text('正在同步…');
+ try{
+  const b=await fetchSource(which,!force);
+  if(request!==stamp)return;
+  const nonce=b.slice(0,12),ver=nonce.join('-');
+  if(last===ver&&!force){text(pending?'新进度 · 点更新':hold?'暂停刷新':'已检查 '+timeText());return}
+  const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:nonce,additionalData:encoder.encode('ideamarket:v1:'+which),tagLength:128},key,b.slice(12));
+  const html=await new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  if(request!==stamp)return;
+  last=ver;
+  const safeSub=validRoute(sub);
+  const view=html.replace('<html lang="zh-CN">','<html lang="zh-CN" data-embedded="1" data-route="'+safeSub+'">');
+  if(!force&&(reading||hold)){pending=view;text('新进度 · 点更新');return}
+  loadScreen(view);text('已同步 '+timeText())
+ }catch(e){
+  if(request!==stamp)return;
+  if(force&&screenView.hidden){
+   if(e.name==='OperationError')fail('无法验证这份记录','请确认使用了正确的完整链接。当前内容无法通过密钥校验。');
+   else fail('暂时没取到这份记录','这份加密记录可能仍在发布，或当前网络无法连接 GitHub 的文件服务。请稍后更新。')
+  }
+  text('同步未完成')
+ }finally{if(request===stamp)loading=false}
+}
+function openPage(k,sub=''){
+ if(!names.includes(k))return;
+ active=k;last='';reading=false;hold=false;done=false;pending='';seen=0;
+ history.replaceState(null,'',link(k,validRoute(sub)));
+ for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-pressed',String(b.dataset.page===k));
+ fail('正在打开'+({live:'现场',replay:'市场回放',notes:'研究报告'})[k],'下载后会在本机验证并解密。',false);refresh(true,sub)
+}
+function manual(){if(pending){loadScreen(pending);text('已同步 '+timeText())}else refresh(true)}
+window.addEventListener('message',e=>{
+ if(e.source!==screenView.contentWindow||!e.data||typeof e.data!=='object')return;
+ const m=e.data;
+ if(m.type==='view'&&names.includes(m.page))openPage(m.page,validRoute(m.sub));
+ if(m.type==='read')reading=!!m.on;
+ if(m.type==='hold'){hold=!!m.on;text(hold?'暂停刷新':'自动刷新');if(!hold)manual()}
+ if(m.type==='update')manual();
+ if(m.type==='done'&&active==='live')done=!!m.on;
+ if(m.type==='route'&&active==='replay'&&validRoute(m.route)){
+    history.replaceState(null,'',link(active,m.route));
+    if(m.copy)navigator.clipboard.writeText(location.href).then(()=>text('已复制专属链接')).catch(()=>text('请复制地址栏'))
+ }
+});
+for(const b of document.querySelectorAll('nav button'))b.onclick=()=>openPage(b.dataset.page);
+$('#retry').onclick=$('#reload').onclick=manual;
+async function init(){
+ if(!/^[A-Za-z0-9_-]{43}$/.test(fragment))return;
+ if(!window.crypto?.subtle||!window.DecompressionStream||!window.AbortSignal?.timeout){fail('需要新版浏览器','请在支持 Web Crypto 和 DecompressionStream 的新版 Chrome、Edge、Firefox 或 Safari 中打开。',false);return}
+ const bytes=Uint8Array.from(atob(fragment.replace(/-/g,'+').replace(/_/g,'/')+'='),c=>c.charCodeAt(0));
+ key=await crypto.subtle.importKey('raw',bytes,'AES-GCM',false,['decrypt']);
+ $('header').hidden=false;openPage(active,route);
+ setInterval(()=>refresh(false),30000);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh(false)})
+}
+init().catch(()=>fail('打开失败','请确认浏览器支持安全连接和本地解密。'));
+</script>
+</body></html>
