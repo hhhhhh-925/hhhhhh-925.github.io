@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex,nofollow,noarchive,nosnippet">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src https://raw.githubusercontent.com https://api.github.com 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; frame-src 'self' blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src https://raw.githubusercontent.com https://api.github.com 'self' http://127.0.0.1:18766/qa http://127.0.0.1:18766/data/live.bin; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; frame-src 'self' blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>IdeaMarket · 专属查看</title>
 <link rel="icon" href="data:,">
 <style>
@@ -224,6 +224,7 @@ function mount(html,serial){
  if(scripts.length!==1)return false;
  const code=scripts[0].textContent;scripts[0].remove();
  const page=document.createElement('html');page.className='appRoot';page.lang=tr('zh-CN','en');
+ page.dataset.source=parsed.documentElement.dataset.source||'published';
  page.dataset.ui=en?'en':'zh';page.dataset.route=validRoute(routeByPage.get(active)||'');page.dataset.embedded='1';
  const sheet=document.createElement('style');
  sheet.textContent=[...parsed.querySelectorAll('head style')].map(t=>t.textContent.replaceAll(':root','.appRoot')).join('\n')+
@@ -308,7 +309,28 @@ function loadScreen(html,forceFrame=false){
  screenView.replaceWith(nextView);screenView=nextView;
  watcher=setTimeout(()=>painted({serial:id,ok:false}),active==='replay'?20000:9000)
 }
-async function fetchSource(which,latest=false){
+// Local reads require a click. Verify and decrypt them with exactly the same checks as a published snapshot.
+let sourceMode='published',viaLocal=false;
+function sourceStatus(mode){
+ sourceMode=mode;
+ window.dispatchEvent(new Event('im-stream'))
+}
+globalThis.__ideaStream=Object.freeze({
+ get mode(){return sourceMode},
+ get local(){return viaLocal},
+ connect(){
+   if(active!=='live'||sourceMode==='connecting'||!bridge)return;
+   sourceStatus('connecting');
+   refresh(true,routeByPage.get(active)||'',false,true)
+ }
+});
+async function fetchSource(which,latest=false,local=false){
+ if(which==='live'&&local){
+   const r=await fetch('http://127.0.0.1:18766/data/live.bin',{cache:'no-store',credentials:'omit',redirect:'error',
+    referrerPolicy:'no-referrer',signal:AbortSignal.timeout(14000)});
+   if(!r.ok||r.headers.get('content-type')!=='application/octet-stream'||!(Number(r.headers.get('content-length'))<44000000))throw Error('local');
+   return new Uint8Array(await r.arrayBuffer())
+ }
  const tick=Math.floor(Date.now()/30000);
  const filename=which+'.bin';
  const root='https://raw.githubusercontent.com/'+repo+'/'+branch+'/';
@@ -325,17 +347,26 @@ async function fetchSource(which,latest=false){
  throw new Error('unavailable')
 }
 function timeText(){return new Date().toLocaleTimeString('zh-CN',{hour12:false,hour:'2-digit',minute:'2-digit',second:'2-digit'})}
-async function refresh(force=false,sub='',useCache=false){
+async function refresh(force=false,sub='',useCache=false,connect=false){
  if(!key||loading&&!force)return;
  if(!force&&(document.hidden||done||active!=='live'||rendering))return;
- const request=++stamp,which=active;loading=true;
+ const request=++stamp,which=active;
+ let fromLocal=which==='live'&&(connect||sourceMode==='connected');
+ loading=true;
  text(tr('正在同步…','Syncing…'));
  const prepare=html=>html.replace('<html lang="zh-CN">','<html lang="zh-CN" data-embedded="1" data-ui="'+(en?'en':'zh')+'" data-route="'+validRoute(sub)+'">');
  try{
   if(useCache&&which!=='live'&&cache.has(which)){
     loadScreen(prepare(cache.get(which)));return
   }
-  const b=await fetchSource(which,!force);
+  let b;
+  try{b=await fetchSource(which,!force,fromLocal)}
+  catch(err){
+   if(!fromLocal||request!==stamp)throw err;
+   sourceStatus('offline');
+   if(!portal.hidden||connect){text(tr('保留当前记录','Kept current record'));return}
+   fromLocal=false;b=await fetchSource(which,!force)
+  }
   if(request!==stamp)return;
   const nonce=b.slice(0,12),ver=nonce.join('-');
   if(last===ver&&!force){text(pending?tr('新进度 · 点更新','New data · Refresh'):hold?tr('暂停刷新','Paused'):tr('已检查 ','Checked ')+timeText());return}
@@ -346,16 +377,25 @@ async function refresh(force=false,sub='',useCache=false){
   if(request!==stamp)return;
   if(which==='live'){
     const generation=Number(html.match(/data-generation="([0-9]+)"/)?.[1]||0);
-    if(generation<seen){text(tr('等待更新','Waiting for an update'));return}
-    seen=generation
+    if(generation<seen){if(fromLocal)sourceStatus('offline');text(tr('保留较新记录','Kept newer record'));return}
+    if(fromLocal&&Date.now()-generation>120000){
+      sourceStatus('offline');text(tr('未读到新进度','No recent data'));
+      if(!portal.hidden)return;
+      fromLocal=false
+    }
+    if(fromLocal)sourceStatus('connected');
+    seen=generation;
+    if(connect)pending=''
   }
   last=ver;
   if(which!=='live')cache.set(which,html);
-  const view=prepare(html);
+  const view=prepare(html).replace('data-embedded="1"','data-embedded="1" data-source="'+(fromLocal?'local':'published')+'"');
+  if(which==='live')viaLocal=fromLocal;
   if(!force&&(reading||hold)){pending=view;text(tr('新进度 · 点更新','New data · Refresh'));return}
   loadScreen(view)
  }catch(e){
   if(request!==stamp)return;
+  if(fromLocal)sourceStatus('offline');
   if(force&&screenView.hidden&&$('#direct').hidden&&portal.hidden){
    if(e.name==='OperationError')fail(tr('无法验证这份记录','Could not verify this record'),tr('请确认使用了正确的完整链接。当前内容无法通过密钥校验。','Check that the complete private link is correct. This key could not verify the record.'));
    else fail(tr('暂时没取到这份记录','Unable to load this record'),tr('这份加密记录可能仍在发布，或当前网络无法连接 GitHub 的文件服务。请稍后更新。','The update may be in progress or GitHub file hosting may be unavailable on this connection. Please retry.'))
@@ -365,6 +405,7 @@ async function refresh(force=false,sub='',useCache=false){
 }
 function openPage(k,sub='',push=false){
  if(!names.includes(k))return;
+ if(sourceMode==='connecting')sourceMode='published';
  active=k;last='';reading=false;hold=false;done=false;pending='';seen=0;
  routeByPage.set(k,validRoute(sub));language();
  const h=link(k,validRoute(sub));
@@ -372,7 +413,7 @@ function openPage(k,sub='',push=false){
  for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-pressed',String(b.dataset.page===k));
  fail(tr('正在打开','Opening ')+pageName(k),tr('下载后会在本机验证并解密。','Verification and decryption take place in your browser.'),false);liteButton();refresh(true,sub,true)
 }
-function manual(){if(pending){loadScreen(pending)}else refresh(true,routeByPage.get(active)||'')}
+function manual(){if(active==='live'&&sourceMode==='connecting')return;if(pending){loadScreen(pending)}else refresh(true,routeByPage.get(active)||'')}
 function switchLocale(){
  en=!en;language();const sub=routeByPage.get(active)||'';
  history.replaceState(null,'',link(active,sub));text(tr('中文','English'));
@@ -419,7 +460,8 @@ async function init(){
  const bytes=Uint8Array.from(atob(fragment.replace(/-/g,'+').replace(/_/g,'/')+'='),c=>c.charCodeAt(0));
  key=await crypto.subtle.importKey('raw',bytes,'AES-GCM',false,['decrypt']);
  $('#englishHint').hidden=true;$('header').hidden=false;openPage(active,route);
- setInterval(()=>refresh(false,routeByPage.get(active)||''),30000);
+ let checkCount=0;
+ setInterval(()=>{if(globalThis.__ideaIntranet||sourceMode==='connected'||++checkCount%2===0)refresh(false,routeByPage.get(active)||'')},15000);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh(false,routeByPage.get(active)||'')})
 }
 init().catch(()=>fail('打开失败','请确认浏览器支持安全连接和本地解密。'));
