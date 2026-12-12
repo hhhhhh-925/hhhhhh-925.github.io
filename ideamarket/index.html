@@ -24,13 +24,30 @@ h1{font-size:23px;letter-spacing:-.4px;margin:12px 0 10px}p{color:#506a74;line-h
 @media(max-width:680px){#st{font-size:0;flex:1}#st.err{color:#ffd08a}#st.err:after{content:"!";font-size:13px}#lang{min-width:29px;font-size:11px;padding:5px 4px}header{gap:3px;padding-inline:6px}nav{flex:1}nav button{flex:1;padding-inline:5px}}
 @media(max-width:388px){nav button{font-size:11.5px;padding-inline:2px}#reload{padding-inline:5px}}
 @media print{header{display:none!important}body,iframe{display:block;height:auto!important;overflow:visible}}
+#liteLink{border:1px solid #65878b;padding:3px 9px}
+#direct{flex:1;overflow:auto;min-height:0}
+#direct>div{margin:auto;max-width:980px;padding:24px 20px 60px}
+#direct .card{margin-top:17px;padding:16px 22px;background:white;border:1px solid #d8e1e2;border-radius:10px}
+#direct h2{font-size:19px}#direct h1{font-size:26px;line-height:1.25}
+#direct small{font-size:12px;color:#5c6d73}#direct details{border-top:1px solid #d5e0dd;padding:12px 0 6px}
+#direct details summary{cursor:pointer;color:#0b5b50;font-weight:bold;font-size:15px}
+#direct .pct{float:right;font-family:monospace}#direct .lb{font-size:12px;color:#5c6d73;margin:7px 0 10px}
+#direct .original{white-space:pre-wrap}#direct .wrap-t{overflow:auto}
+#direct table{border-collapse:collapse;min-width:100%;white-space:nowrap;font-size:13px}
+#direct td,#direct th{text-align:right;border-bottom:1px solid #dce2e2;padding:8px}#direct td:first-child,#direct th:first-child{text-align:left}
+#direct .litebar{height:5px;background:#e4f0ec;margin-bottom:5px}#direct i{display:block;background:#217765;height:100%}
+#direct p{font-size:14px;color:#263f48;line-height:1.65;margin:8px 0;overflow-wrap:anywhere}
+#direct .lt{margin:16px 0 10px}
+iframe.priming{position:fixed;top:44px;left:0;width:100%;height:calc(100dvh - 44px);opacity:0;pointer-events:none}
+@media(max-width:680px){#liteLink{font-size:11px;padding:3px 5px}#st{display:none}#direct>div{padding:15px 10px 60px}#direct .card{padding:10px 12px}#direct h1{font-size:21px}}
+@media(max-width:388px){header{padding:0 3px}#lang,#liteLink,#reload,nav button{padding-inline:3px;font-size:10.5px}}
 </style>
 </head>
 <body>
 <header hidden>
 <b>IdeaMarket</b>
 <nav><button data-page="live">现场</button><button data-page="archive">实验档案</button><button data-page="replay">市场回放</button><button data-page="notes">研究报告</button></nav>
-<span id="st" aria-live="polite">已加密</span><button id="lang" title="中文 / English" aria-label="中文 / English">EN</button><button id="reload">更新</button>
+<span id="st" aria-live="polite">已加密</span><button id="liteLink" hidden>简版</button><button id="lang" title="中文 / English" aria-label="中文 / English">EN</button><button id="reload">更新</button>
 </header>
 <main>
 <small>IdeaMarket　/　专属查看</small>
@@ -39,6 +56,7 @@ h1{font-size:23px;letter-spacing:-.4px;margin:12px 0 10px}p{color:#506a74;line-h
 <button id="retry" hidden>重新加载</button>
 <p lang="en">Open the full private link, including the part after the # sign, to decrypt this page in your browser.</p><noscript>请启用 JavaScript 和浏览器的 Web Crypto 功能。</noscript>
 </main>
+<section id="direct" hidden></section>
 <iframe title="IdeaMarket" sandbox="allow-scripts" referrerpolicy="no-referrer" hidden></iframe>
 <script>
 "use strict";
@@ -49,11 +67,15 @@ let en=parts[0]==='en';if(en)parts.shift();
 const tr=(a,b)=>en?b:a;
 const routeByPage=new Map(),cache=new Map();
 const pageName=k=>({live:tr('现场','Live'),archive:tr('实验档案','Archive'),replay:tr('市场回放','Replay'),notes:tr('研究报告','Report')})[k];
+function liteButton(){
+ const v=$('#liteLink');v.hidden=active!=='live';
+ v.textContent=routeByPage.get('live')==='lite'||!$('#direct').hidden?tr('互动','Charts'):tr('简版','Lite')
+}
 function language(){
  document.documentElement.lang=tr('zh-CN','en');
  document.title='IdeaMarket · '+pageName(active);
  for(const b of document.querySelectorAll('nav button'))b.textContent=pageName(b.dataset.page);
- $('#lang').textContent=tr('EN','中文');$('#reload').textContent=tr('更新','Refresh');$('#retry').textContent=tr('重新加载','Retry');
+ liteButton();$('#lang').textContent=tr('EN','中文');$('#reload').textContent=tr('更新','Refresh');$('#retry').textContent=tr('重新加载','Retry');
 }
 
 const initialView=parts.shift();
@@ -63,11 +85,63 @@ const validRoute=route=>route&&/^[a-zA-Z0-9_-]+(\/[a-zA-Z0-9_-]*){0,8}$/.test(ro
 const route=validRoute(parts.join('/'));
 function text(s){statusLine.textContent=s;statusLine.title=s;statusLine.classList.toggle("err",s===tr("同步未完成","Sync failed"))}
 function link(k,sub=''){return '#'+fragment+(en?'/en':'')+'/'+k+(sub?'/'+sub:'')}
+let loadingFrame=0,watcher=0,lastHTML='',rendering=false;
+function clearFrame(){
+ clearTimeout(watcher);rendering=false;loadingFrame++;screenView.classList.remove('priming')
+}
 function fail(title,detail,tryAgain=true){
- $('main').hidden=false;screenView.hidden=true;$('#title').textContent=title;$('#message').textContent=detail;$('#retry').hidden=!tryAgain
+ clearFrame();$('#direct').hidden=true;$('main').hidden=false;screenView.hidden=true;$('#title').textContent=title;$('#message').textContent=detail;$('#retry').hidden=!tryAgain
+}
+function plainView(html,automatic=false){
+ // For the lightweight fallback only, reconstruct text and tables from verified ciphertext.
+ // Never execute archive scripts or attach decrypted HTML in the parent document.
+ const begin=html.indexOf('<div id="lite">'),end=html.indexOf('</main>',begin);
+ if(begin<0||end<begin)return false;
+ const template=document.createElement('template');template.innerHTML=html.slice(begin,end);
+ const allowed=new Set(['DIV','SECTION','H1','H2','TABLE','THEAD','TBODY','TR','TD','TH','P','B','SMALL','I','SPAN','BR','DETAILS','SUMMARY']);
+ const classes=new Set(['card','lb','original','pct','litebar','lt','wrap-t']);
+ function project(t){
+  if(t.nodeType===3)return document.createTextNode(t.textContent);
+  if(t.nodeType!==1||!allowed.has(t.tagName))return null;
+  const z=document.createElement(t.tagName.toLowerCase());
+  if(classes.has(t.className))z.className=t.className;
+  if(t.tagName==='I'&&/^\d+(\.\d+)?%$/.test(t.style.width))z.style.width=t.style.width;
+  for(const c of t.childNodes){const a=project(c);if(a)z.appendChild(a)}
+  return z
+ }
+ const el=project(template.content.firstElementChild);
+ if(!el||!el.querySelector('h1'))return false;
+ const node=$('#direct'),y=node.scrollTop;
+ clearFrame();node.replaceChildren(el);node.hidden=false;screenView.hidden=true;$('main').hidden=true;node.scrollTop=y;
+ routeByPage.set('live','lite');history.replaceState(null,'',link('live','lite'));liteButton();
+ text(automatic?tr('已切到简版','Using lite view'):tr('简版 ','Lite ')+timeText());
+ return true
+}
+function painted(m){
+ if(!rendering||m.serial!==loadingFrame)return;
+ if(!m.ok){
+  if(active==='live'&&plainView(lastHTML,true))return;
+  fail(tr('页面还没有显示','View not ready'),tr('已取到加密记录，但浏览器没有显示内容。请点重新加载。','The records were retrieved but did not render. Please retry.'));
+  text(tr('显示失败','Render failed'));return
+ }
+ clearFrame();$('#direct').hidden=true;$('main').hidden=true;screenView.hidden=false;liteButton();
+ text(tr('已显示 ','Visible ')+timeText())
 }
 function loadScreen(html){
- screenView.srcdoc=html.replace(/data-ui="(en|zh)"/,'data-ui="'+(en?'en':'zh')+'"');screenView.hidden=false;$('main').hidden=true;pending='';hold=false;reading=false
+ clearFrame();const serial=loadingFrame;
+ pending='';hold=false;reading=false;
+ html=html.replace(/data-ui="(en|zh)"/,'data-ui="'+(en?'en':'zh')+'"');
+ lastHTML=html;
+ if(active==='live'&&routeByPage.get('live')==='lite'&&plainView(html))return;
+ const signal='<script>(function(){var n=0;function ready(){var h=document.querySelector("h1,main h2,#root h2,#root h3");var ok=!!(h&&h.textContent.trim()&&h.getBoundingClientRect().height&&document.body.innerText.length>45);if(ok||++n>70){parent.postMessage({type:"visible",serial:'+serial+',ok:ok},"*");return}setTimeout(ready,90)}ready()})()<\/script>';
+ const end=html.lastIndexOf('</body>');
+ const doc=end<0?html+signal:html.slice(0,end)+signal+html.slice(end);
+ if(screenView.hidden||!$('#direct').hidden)screenView.classList.add('priming');
+ rendering=true;text(tr('正在显示…','Rendering…'));
+ const id=serial;
+ screenView.hidden=false;
+ screenView.srcdoc=doc;
+ watcher=setTimeout(()=>painted({serial:id,ok:false}),active==='replay'?20000:9000)
 }
 async function fetchSource(which,latest=false){
  const tick=Math.floor(Date.now()/30000);
@@ -88,13 +162,13 @@ async function fetchSource(which,latest=false){
 function timeText(){return new Date().toLocaleTimeString('zh-CN',{hour12:false,hour:'2-digit',minute:'2-digit',second:'2-digit'})}
 async function refresh(force=false,sub='',useCache=false){
  if(!key||loading&&!force)return;
- if(!force&&(document.hidden||done||active!=='live'))return;
+ if(!force&&(document.hidden||done||active!=='live'||rendering))return;
  const request=++stamp,which=active;loading=true;
  text(tr('正在同步…','Syncing…'));
  const prepare=html=>html.replace('<html lang="zh-CN">','<html lang="zh-CN" data-embedded="1" data-ui="'+(en?'en':'zh')+'" data-route="'+validRoute(sub)+'">');
  try{
   if(useCache&&which!=='live'&&cache.has(which)){
-    loadScreen(prepare(cache.get(which)));text(tr('已解密','Decrypted'));return
+    loadScreen(prepare(cache.get(which)));return
   }
   const b=await fetchSource(which,!force);
   if(request!==stamp)return;
@@ -112,10 +186,10 @@ async function refresh(force=false,sub='',useCache=false){
   if(which!=='live')cache.set(which,html);
   const view=prepare(html);
   if(!force&&(reading||hold)){pending=view;text(tr('新进度 · 点更新','New data · Refresh'));return}
-  loadScreen(view);text(tr('已同步 ','Synced ')+timeText())
+  loadScreen(view)
  }catch(e){
   if(request!==stamp)return;
-  if(force&&screenView.hidden){
+  if(force&&screenView.hidden&&$('#direct').hidden){
    if(e.name==='OperationError')fail(tr('无法验证这份记录','Could not verify this record'),tr('请确认使用了正确的完整链接。当前内容无法通过密钥校验。','Check that the complete private link is correct. This key could not verify the record.'));
    else fail(tr('暂时没取到这份记录','Unable to load this record'),tr('这份加密记录可能仍在发布，或当前网络无法连接 GitHub 的文件服务。请稍后更新。','The update may be in progress or GitHub file hosting may be unavailable on this connection. Please retry.'))
   }
@@ -125,20 +199,28 @@ async function refresh(force=false,sub='',useCache=false){
 function openPage(k,sub='',push=false){
  if(!names.includes(k))return;
  active=k;last='';reading=false;hold=false;done=false;pending='';seen=0;
- language();routeByPage.set(k,validRoute(sub));
+ routeByPage.set(k,validRoute(sub));language();
  const h=link(k,validRoute(sub));
  if(location.hash!==h)history[push?'pushState':'replaceState'](null,'',h);
  for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-pressed',String(b.dataset.page===k));
- fail(tr('正在打开','Opening ')+pageName(k),tr('下载后会在本机验证并解密。','Verification and decryption take place in your browser.'),false);refresh(true,sub,true)
+ fail(tr('正在打开','Opening ')+pageName(k),tr('下载后会在本机验证并解密。','Verification and decryption take place in your browser.'),false);liteButton();refresh(true,sub,true)
 }
-function manual(){if(pending){loadScreen(pending);text(tr('已同步 ','Synced ')+timeText())}else refresh(true,routeByPage.get(active)||'')}
+function manual(){if(pending){loadScreen(pending)}else refresh(true,routeByPage.get(active)||'')}
 function switchLocale(){
  en=!en;language();const sub=routeByPage.get(active)||'';
  history.replaceState(null,'',link(active,sub));text(tr('中文','English'));
- if(screenView.hidden||loading){openPage(active,sub);return}
+ if(!$('#direct').hidden&&!rendering){liteButton();return}if(screenView.hidden||loading||rendering){openPage(active,sub);return}
  screenView.contentWindow.postMessage({type:'locale',lang:en?'en':'zh'},'*');
 }
 $('#lang').onclick=switchLocale;
+$('#liteLink').onclick=()=>{
+ if(active!=='live')return;
+ const lite=routeByPage.get('live')==='lite'||!$('#direct').hidden;
+ if(!lite&&lastHTML&&plainView(lastHTML))return;
+ openPage('live',lite?'':'lite',true)
+};
+$('#direct').addEventListener('scroll',()=>{if(!$('#direct').hidden)reading=$('#direct').scrollTop>90||!!$('#direct details[open]')},{passive:true});
+$('#direct').addEventListener('toggle',()=>{if(!$('#direct').hidden)reading=$('#direct').scrollTop>90||!!$('#direct details[open]')},true);
 window.addEventListener('popstate',()=>{
  const a=location.hash.slice(1).split('/');if(a.shift()!==fragment){location.reload();return}
  en=a[0]==='en';if(en)a.shift();const view=a.shift();openPage(names.includes(view)?view:'live',validRoute(a.join('/')))
@@ -146,9 +228,11 @@ window.addEventListener('popstate',()=>{
 window.addEventListener('message',e=>{
  if(e.source!==screenView.contentWindow||!e.data||typeof e.data!=='object')return;
  const m=e.data;
+ if(m.type==='visible'){painted(m);return}
+ if(screenView.hidden)return;
  if(m.type==='view'&&names.includes(m.page))openPage(m.page,validRoute(m.sub),true);
  if(m.type==='locale'&&['en','zh'].includes(m.lang)&&(m.lang==='en')!==en)switchLocale();
- if(m.type==='read'){reading=!!m.on;if(!reading&&!hold&&pending){loadScreen(pending);text(tr('已同步 ','Synced ')+timeText())}}
+ if(m.type==='read'){reading=!!m.on;if(!reading&&!hold&&pending){loadScreen(pending)}}
  if(m.type==='hold'){hold=!!m.on;text(hold?tr('暂停刷新','Paused'):tr('自动刷新','Auto-refresh'));if(!hold)manual()}
  if(m.type==='update')manual();
  if(m.type==='done'&&active==='live')done=!!m.on;
@@ -166,8 +250,8 @@ async function init(){
  const bytes=Uint8Array.from(atob(fragment.replace(/-/g,'+').replace(/_/g,'/')+'='),c=>c.charCodeAt(0));
  key=await crypto.subtle.importKey('raw',bytes,'AES-GCM',false,['decrypt']);
  $('header').hidden=false;openPage(active,route);
- setInterval(()=>refresh(false),30000);
- document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh(false)})
+ setInterval(()=>refresh(false,routeByPage.get(active)||''),30000);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh(false,routeByPage.get(active)||'')})
 }
 init().catch(()=>fail('打开失败','请确认浏览器支持安全连接和本地解密。'));
 </script>
