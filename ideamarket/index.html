@@ -46,12 +46,17 @@ iframe.priming{position:fixed;top:44px;left:0;width:100%;height:calc(100dvh - 44
 body:has(#appHost:not([hidden])){overflow:hidden}
 @media(max-width:980px){#appHost{scroll-padding-top:50px}}
 @media print{#appHost{height:auto;overflow:visible}body{overflow:visible!important}}
+@media(max-width:900px){header{gap:6px;padding:0 10px}nav{gap:0}nav button{padding-inline:8px}#st{max-width:12vw;overflow:hidden;text-overflow:ellipsis}}
+@media(max-width:782px){header b{display:none}nav button{padding-inline:6px}header{gap:4px;padding:0 6px}}
+@media(max-width:660px){header{height:68px;display:grid;grid-template-columns:auto minmax(0,1fr) auto auto auto;grid-template-rows:33px 35px;gap:0 5px;padding:0 9px}header b{display:block;grid-row:1;grid-column:1;font-size:13px}nav{grid-column:1/-1;grid-row:2;display:flex;gap:0;min-width:0}nav button{min-width:0;font-size:12px;padding:0 2px;flex:1 1 auto;border-radius:0}#st{display:block;grid-row:1;grid-column:2;max-width:100%;font-size:10px;line-height:1.3}#lang,#reload,#liteLink{font-size:11px;padding:3px 6px;line-height:1.3}#lang{grid-row:1;grid-column:4}#reload{grid-row:1;grid-column:5}#liteLink{grid-row:1;grid-column:3}iframe.priming{top:68px;height:calc(100dvh - 68px)}}
+@media(max-width:385px){header{padding-inline:5px}nav button{font-size:11.5px}html[lang=en] nav button{font-size:11px}}
+@media print{header{display:none!important}}
 </style>
 </head>
 <body>
 <header hidden>
 <b>IdeaMarket</b>
-<nav><button data-page="live">现场</button><button data-page="archive">实验档案</button><button data-page="replay">市场回放</button><button data-page="notes">研究报告</button></nav>
+<nav><button data-page="live">现场</button><button data-page="archive">实验档案</button><button data-page="replay">市场回放</button><button data-page="evolution">机制演变</button><button data-page="notes">研究报告</button></nav>
 <span id="st" aria-live="polite">已加密</span><button id="liteLink" hidden>简版</button><button id="lang" title="中文 / English" aria-label="中文 / English">EN</button><button id="reload">更新</button>
 </header>
 <main>
@@ -68,11 +73,11 @@ body:has(#appHost:not([hidden])){overflow:hidden}
 "use strict";
 const $=q=>document.querySelector(q),statusLine=$('#st');let screenView=$('iframe');
 const repo='hhhhhh-925/hhhhhh-925.github.io',branch='ideamarket-data';
-const names=['live','archive','replay','notes'],parts=window.location.hash.slice(1).split('/'),fragment=parts.shift();
+const names=['live','archive','replay','evolution','notes'],parts=window.location.hash.slice(1).split('/'),fragment=parts.shift();
 let en=parts[0]==='en';if(en)parts.shift();
 const tr=(a,b)=>en?b:a;
 const routeByPage=new Map(),cache=new Map();
-const pageName=k=>({live:tr('现场','Live'),archive:tr('实验档案','Archive'),replay:tr('市场回放','Replay'),notes:tr('研究报告','Report')})[k];
+const pageName=k=>({live:tr('现场','Live'),archive:tr('实验档案','Archive'),replay:tr('市场回放','Replay'),evolution:tr('机制演变','Evolution'),notes:tr('研究报告','Report')})[k];
 function liteButton(){
  const v=$('#liteLink');v.hidden=active!=='live';
  v.textContent=routeByPage.get('live')==='lite'||!$('#direct').hidden?tr('互动','Charts'):tr('简版','Lite')
@@ -332,7 +337,7 @@ window.addEventListener('message',e=>{
  if(screenView.hidden)return;receive(m)
 });
 function receive(m){
- if(m.type==='view'&&names.includes(m.page))openPage(m.page,validRoute(m.sub),true);
+ if(m.type==='view'&&names.includes(m.page))openPage(m.page,validRoute(m.sub),m.page!==active||validRoute(m.sub)!==routeByPage.get(active));
  if(m.type==='locale'&&['en','zh'].includes(m.lang)&&(m.lang==='en')!==en)switchLocale();
  if(m.type==='read'){reading=!!m.on;if(!reading&&!hold&&pending){loadScreen(pending)}}
  if(m.type==='hold'){hold=!!m.on;text(hold?tr('暂停刷新','Paused'):tr('自动刷新','Auto-refresh'));if(!hold)manual()}
