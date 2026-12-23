@@ -1,0 +1,1670 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Slow SDEs Near a Minimizer Manifold: From Katzenberger (1991) to Adam — Haodong Wen</title>
+  <meta name="description" content="A physics-first, interactive tutorial unifying thirty-five years of Slow SDE theory for implicit bias near a minimizer manifold — from Katzenberger (1991) to SGD, momentum, Local SGD, and Adam's alpha-scheme phase transitions.">
+
+  <!-- Typography: Source Serif 4 + STIX Two Text (headings/math warmth) + Inter (clean prose/UI) + JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400;0,500;0,600;0,700;1,400&family=JetBrains+Mono:wght@400;500&family=STIX+Two+Text:ital,wght@0,400;0,600;1,400&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap">
+
+  <!-- KaTeX 0.16.11 -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+
+  <!-- Editorial Design System -->
+  <link rel="stylesheet" href="./styles/blog.css">
+</head>
+<body id="top">
+<div class="wrap">
+<header class="col masthead">
+  <div class="toprow">
+    <a href="../" class="back-link">&larr; Haodong Wen</a>
+    <span class="draft-pill">Tutorial Outline &middot; Interactive Draft</span>
+  </div>
+  <h1>Slow SDEs Near a Minimizer Manifold: A Physics-First Tutorial from Katzenberger (1991) to Adam</h1>
+  <p class="dek">
+    Overparameterized neural networks do not stop evolving when training loss hits zero: small stochastic updates keep sliding parameters across the flat floor of minimizers toward solutions with dramatically different generalization. Yet the Slow SDE papers explaining this drift can feel forbidding even to theorists, buried beneath sixty-page Skorokhod-topology proofs and intricate moment recursions. <strong>Strip away the weak-convergence plumbing, and the entire thirty-five-year lineage from Katzenberger (1991) to SGD, momentum, and Local SGD reduces to one two-page kick-and-project calculation&mdash;until Adam&rsquo;s adaptive preconditioner breaks the single-clock world.</strong>
+  </p>
+  <div class="byline">
+    <strong>Haodong Wen</strong> &middot; Tsinghua University / IIIS &middot; Dec 2026
+    <span class="byline-sep">&middot;</span>
+    <a href="https://arxiv.org/abs/2511.02773" target="_blank" rel="noopener">NeurIPS &rsquo;25 Paper</a>
+    &middot;
+    <a href="https://arxiv.org/abs/2612.00236" target="_blank" rel="noopener">Fine-Grained &rsquo;26 Paper</a>
+    &middot;
+    <a href="#synthesis">Jump to Cheat Sheet</a>
+    &middot;
+    <a href="#cite">Citation</a>
+  </div>
+</header>
+
+<nav class="toc" aria-label="Contents">
+  <ol>
+    <li><a href="#tldr">TL;DR &amp; 35-Year Map</a></li>
+    <li><a href="#roadmap">0. Roadmap &amp; Notation</a></li>
+    <li><a href="#motivation">1. Why Slow SDEs?</a></li>
+    <li class="toc-group">1 &middot; Foundations</li>
+    <li><a href="#katzenberger">2. Katzenberger 1991</a></li>
+    <li><a href="#sgd-momentum">3. SGD &amp; Momentum</a></li>
+    <li><a href="#local-sgd">4. Giant Steps &amp; Local SGD</a></li>
+    <li class="toc-group">2 &middot; Adaptive Methods</li>
+    <li><a href="#adam-2scheme">5. Adam: The 2-Scheme</a></li>
+    <li><a href="#adam-multiscale">6. Breaking &alpha; = 2 &amp; &alpha; = 1</a></li>
+    <li class="toc-group">3 &middot; Synthesis</li>
+    <li><a href="#synthesis">7. Unified Cheat Sheet</a></li>
+    <li><a href="#limits">8. Where It Breaks &amp; Open Qs</a></li>
+    <li><a href="#refs">References &amp; BibTeX</a></li>
+  </ol>
+</nav>
+
+<main class="col">
+
+  <!-- ======================================================================
+       HERO INTERACTIVE 3D FIGURE
+       ====================================================================== -->
+  <figure class="wide hero-figure" id="fig-hero-3d">
+    <div class="fig-head">
+      <div class="fig-kicker">Interactive 3D Experiment &middot; 12.8M Discrete Steps on the Unit Sphere</div>
+      <div class="fig-title">Figure 1. Five optimizers after reaching zero loss on the unit-sphere minimizer manifold $\Gamma = \mathbb{S}^2$</div>
+    </div>
+    <div id="hero-manifold-3d" class="widget-stage hero-stage">
+      <div class="widget-placeholder">Loading interactive 3D unit-sphere experiment&hellip;</div>
+    </div>
+    <figcaption class="hero-caption">
+      <p>
+        <strong>Real $1.28 \times 10^7$-step discrete experiment on $\Gamma = \mathbb{S}^2$.</strong> Five optimizers start from the same off-manifold point $\boldsymbol{\theta}_0 = (1.14, -0.70, 0.32)$ and optimize sample loss $\frac{1}{2}(f(\boldsymbol{\theta}) - \xi)^2$ under the identical label-noise stream $\xi = \pm 0.65$ ($\eta = 0.0025$, slow horizon $T = k\eta^2 = 80$), where $f(\boldsymbol{\theta}) = q\exp\!\big(0.8(1 - \mathbf{u}^\top\boldsymbol{\theta}) - q/2\big)$ with $q = (\|\boldsymbol{\theta}\|^2 - 1)/2$ and $\mathbf{u} = (2,2,3)/\sqrt{17}$. Watch three acts unfold: <strong>(01) Fast Mixing</strong> onto $\Gamma$ (mean clean loss drops $0.1544 \to 0.0007$ in $480$ steps), <strong>(02) Normal Oscillations</strong> across $\Gamma$ (steps $480 \to 1{,}280$: RMSProp crosses the sphere $40\times$ vs. Adam 2&rsquo;s $6\times$ due to $\beta_1 = 0.9$, all staying within $6.7\%$ of radius $1$), and <strong>(03) Slow SDE Manifold Drift</strong> along $\Gamma = \mathbb{S}^2$.
+      </p>
+      <ul class="hero-takeaways">
+        <li><strong>SGD</strong> drifts to the unique trace-of-Hessian minimum $\arg\min_\Gamma \operatorname{tr}(\mathbf{H}) = \mathbf{u}$ (<a href="#sgd-momentum">&sect;3</a>).</li>
+        <li><strong>RMSProp ($4\eta^2$) &amp; Adam 2-scheme ($4\eta^2$)</strong> collapse to within $0.003^\circ$ of each other (and $34.00^\circ$ from SGD), visually showing both Adam&rsquo;s distinct sharpness bias (<a href="#adam-2scheme">&sect;5</a>) and that $\beta_1$ drops out of the $2$-scheme slow limit.</li>
+        <li><strong>Adam 1.5-scheme ($4\eta^{3/2}$)</strong> takes a distinct path yet reaches the same fixed point, while <strong>Adam 1-scheme ($4\eta$)</strong> shifts to a distinct fixed point (<a href="#adam-multiscale">&sect;6</a>).</li>
+        <li><strong>One-parameter ablation:</strong> toggling RMSProp $1 - \beta_2$ from $4\eta^2 \to 12\eta$ moves RMSProp from $0.003^\circ$ next to Adam 2 to $0.44^\circ$ next to SGD.</li>
+      </ul>
+      <p class="hero-interact">
+        <strong>Explore:</strong> drag anywhere on the canvas to orbit $360^\circ$, click legend items to isolate paths (try hiding Adam 2 to inspect RMSProp underneath), toggle <code>Raw Iterates</code>, switch RMSProp $1 - \beta_2$ ($4\eta^2 \leftrightarrow 12\eta$), or jump straight to <code>Overview</code>.
+      </p>
+    </figcaption>
+  </figure>
+
+  <!-- ======================================================================
+       TL;DR
+       ====================================================================== -->
+  <section id="tldr">
+    <div class="tldr">
+      <div class="tldr-kicker">TL;DR &middot; The 35-Year Arc in Three Beats</div>
+      <div class="tldr-grid">
+        <div class="tldr-part">
+          <p><strong>Part 1 &mdash; The Kick-and-Project Engine (<a href="#motivation">&sect;1</a>&ndash;<a href="#sgd-momentum">&sect;3</a>).</strong> Conventional $O(\eta^{-1})$ SDEs freeze dead the moment an optimizer hits the zero-loss minimizer manifold $\Gamma$. Rescaling to the slow clock $t = k\eta^2$ ($O(\eta^{-2})$ steps) reveals how zero-mean noise kicks iterates off $\Gamma$ while curved flow fibers snap them back with a systematic second-order It&ocirc; drift $\frac{1}{2}\partial^2\Phi[\boldsymbol{\Sigma}]\,\mathrm{d}t$. This single formula gives SGD&rsquo;s trace-of-Hessian minimization ($\dot{\boldsymbol{\zeta}} = -\frac{\tau}{4}\nabla_\Gamma\operatorname{tr}(\mathbf{H})$) and explains why heavy-ball momentum drops out via exact autocorrelation cancellation.</p>
+        </div>
+        <div class="tldr-part">
+          <p><strong>Part 2 &mdash; Opening the Black Box (<a href="#local-sgd">&sect;4</a>).</strong> Katzenberger&rsquo;s (1991) theorem is qualitative and single-clock: it yields no convergence rate and cannot absorb periodic multi-worker averaging. Grouping $\eta^{-1-\beta}$ updates into a single <em>giant step</em> replaces Skorokhod topology with elementary moment recursions, delivering the first $\widetilde{O}(\eta^{0.25})$ weak-approximation rate and showing how Local SGD amplifies curvature drift by up to $K\times$ while holding tangent diffusion fixed.</p>
+        </div>
+        <div class="tldr-part">
+          <p><strong>Part 3 &mdash; Adam&rsquo;s Unique Sharpness &amp; the $\alpha = 1$ Phase Transition (<a href="#adam-2scheme">&sect;5</a>&ndash;<a href="#adam-multiscale">&sect;6</a>).</strong> In the $2$-scheme ($1-\beta_2 = c_\beta\eta^2$), Adam&rsquo;s diagonal preconditioner breaks rotational invariance and minimizes an $\ell_{0.5}$-like sharpness regularizer $\operatorname{tr}(\operatorname{Diag}(\mathbf{H})^{1/2})$ instead of $\operatorname{tr}(\mathbf{H})$. Breaking $\alpha = 2$ splits training into three competing clocks ($T_{\theta,\perp}, T_{\mathbf{v}}, T_\parallel$): for $1 &lt; \alpha &lt; 2$ the regularizer survives unchanged, but at the realistic <strong>$\alpha = 1$</strong> regime (PyTorch&rsquo;s $\eta=10^{-3}, \beta_2=0.999$), same-step gradient-preconditioner correlation ignites a third-moment drift $\mathbb{E}[g_i g_j^2]$ that pulls Adam away from sharpness minima.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================================================================
+       SECTION 0: ROADMAP & NOTATION
+       ====================================================================== -->
+  <section id="roadmap">
+    <h2>0. The 35-Year Lineage &amp; Notation Map<a class="hanchor" href="#roadmap">&para;</a></h2>
+    <p>
+      The Slow SDE theory of implicit bias grew through six landmark papers spanning thirty-five years. Every split on the unit sphere in <a href="#fig-hero-3d">Figure 1</a>&mdash;SGD finding $\arg\min_\Gamma\operatorname{tr}(\mathbf{H})$, RMSProp and Adam $2$-scheme collapsing together independently of $\beta_1$, Adam $1.5$-scheme arriving at the same destination via a different path, and $\alpha = 1$ shifting both Adam and RMSProp ($12\eta$) to new fixed points&mdash;is predicted by this single lineage. Rather than treating these six papers as disconnected technical edifices, watch how each one either unpacks a geometric derivative of the previous theorem, swaps out the underlying convergence proof engine, or shatters a timescale assumption.
+    </p>
+
+    <figure class="wide svg-figure" id="fig-lineage">
+      <div class="fig-head">
+        <div class="fig-title">Figure 2. Genealogy and proof-engine map of Slow SDE theory near a minimizer manifold (1991&ndash;2026)</div>
+      </div>
+      <svg viewBox="0 0 880 282" width="100%" role="img" aria-label="Genealogy timeline from Katzenberger 1991 through Li Wang Arora 2022, Gu Lyu Huang Arora 2023, Wang et al. 2024, Li Wen Lyu 2025, and Zhang Wen Li Lyu 2026">
+        <defs>
+          <marker id="arr-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M1,1.5 L8.5,5 L1,8.5 z" fill="#5C6470"/>
+          </marker>
+          <marker id="arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M1,1.5 L8.5,5 L1,8.5 z" fill="#2E9E8B"/>
+          </marker>
+          <marker id="arr-coral" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M1,1.5 L8.5,5 L1,8.5 z" fill="#D6654B"/>
+          </marker>
+        </defs>
+
+        <!-- Clean architectural frame -->
+        <rect x="0" y="0" width="880" height="282" rx="10" fill="#FAF8F5" stroke="#E4E7EC" stroke-width="1"/>
+
+        <!-- Top era brackets -->
+        <line x1="16" y1="26" x2="574" y2="26" stroke="#CDD3DC" stroke-width="1.2"/>
+        <rect x="190" y="15" width="212" height="20" rx="10" fill="#FAF8F5"/>
+        <text x="296" y="29" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="10.5" font-weight="600" fill="#5C6470" letter-spacing="0.04em">FOUNDATIONS &amp; CLASSICAL OPTIMIZERS</text>
+
+        <line x1="590" y1="26" x2="864" y2="26" stroke="#2E9E8B" stroke-width="1.2" stroke-opacity="0.55"/>
+        <rect x="642" y="15" width="170" height="20" rx="10" fill="#FAF8F5"/>
+        <text x="727" y="29" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="10.5" font-weight="600" fill="#1E7566" letter-spacing="0.04em">ADAPTIVE &amp; MULTI-CLOCK</text>
+
+        <!-- Horizontal spine connectors between cards -->
+        <line x1="146" y1="126" x2="156" y2="126" stroke="#949CA8" stroke-width="1.5" marker-end="url(#arr-ink)"/>
+        <line x1="290" y1="126" x2="300" y2="126" stroke="#949CA8" stroke-width="1.5" marker-end="url(#arr-ink)"/>
+        <line x1="434" y1="126" x2="444" y2="126" stroke="#949CA8" stroke-width="1.5" marker-end="url(#arr-ink)"/>
+        <line x1="578" y1="126" x2="588" y2="126" stroke="#949CA8" stroke-width="1.5" marker-end="url(#arr-ink)"/>
+        <line x1="722" y1="126" x2="732" y2="126" stroke="#949CA8" stroke-width="1.5" marker-end="url(#arr-ink)"/>
+
+        <!-- Card 1: Katzenberger 1991 -->
+        <a href="#katzenberger" style="text-decoration:none">
+          <g transform="translate(14,44)">
+            <rect width="132" height="164" rx="8" fill="#FFFFFF" stroke="#CDD3DC" stroke-width="1.2"/>
+            <path d="M0,8 a8,8 0 0,1 8,-8 h116 a8,8 0 0,1 8,8 v20 h-132 z" fill="#F4F1FA"/>
+            <rect x="0" y="0" width="132" height="4" rx="2" fill="#6C58A6"/>
+            <text x="10" y="20" font-family="Inter, system-ui, sans-serif" font-size="10.5" font-weight="700" fill="#54418C">1991 &middot; &sect;2</text>
+            <text x="10" y="45" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="700" fill="#11151C">Katzenberger</text>
+            <text x="10" y="61" font-family="Inter, system-ui, sans-serif" font-size="10" fill="#5C6470">Ann. Probab.</text>
+            <line x1="10" y1="71" x2="122" y2="71" stroke="#E4E7EC" stroke-width="1"/>
+            <text x="10" y="87" font-family="Inter, system-ui, sans-serif" font-size="10" fill="#2B313B">Single-clock flow</text>
+            <text x="10" y="102" font-family="JetBrains Mono, monospace" font-size="9.5" fill="#54418C">&part;&Phi; &sigma; dW + &frac12;&part;&sup2;&Phi;[&Sigma;]dt</text>
+            <text x="10" y="118" font-family="Inter, system-ui, sans-serif" font-size="10" fill="#2B313B">Abstract F, no rate</text>
+            <rect x="8" y="133" width="116" height="22" rx="5" fill="#F4F1FA" stroke="#ECE7F7"/>
+            <text x="66" y="147.5" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="9.2" font-weight="600" fill="#54418C">Kurtz&ndash;Protter + Lyap.</text>
+          </g>
+        </a>
+
+        <!-- Card 2: Li, Wang, Arora 2022 -->
+        <a href="#sgd-momentum" style="text-decoration:none">
+          <g transform="translate(158,44)">
+            <rect width="132" height="164" rx="8" fill="#FFFFFF" stroke="#CDD3DC" stroke-width="1.2"/>
+            <path d="M0,8 a8,8 0 0,1 8,-8 h116 a8,8 0 0,1 8,8 v20 h-132 z" fill="#EEF5FB"/>
+            <rect x="0" y="0" width="132" height="4" rx="2" fill="#146CA7"/>
+            <text x="10" y="20" font-family="Inter, system-ui, sans-serif" font-size="10.5" font-weight="700" fill="#0E507D">2022 &middot; &sect;3.1</text>
+            <text x="10" y="45" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="700" fill="#11151C">Li&ndash;Wang&ndash;Arora</text>
+            <text x="10" y="61" font-family="Inter, system-ui, sans-serif" font-size="10" fill="#5C6470">ICLR 2022 (SGD)</text>
+            <line x1="10" y1="71" x2="122" y2="71" stroke="#E4E7EC" stroke-width="1"/>
+            <text x="10" y="87" font-family="Inter, system-ui, sans-serif" font-size="10" fill="#2B313B">Explicit &#x2202;&#x00B2;&#x03A6; via L&#x2095;&#x207B;&#x00B9;</text>
+            <text x="10" y="102" font-family="JetBrains Mono, monospace" font-size="9.5" fill="#0E507D">Label noise &rarr; tr(H)</text>
+            <text x="10" y="118" font-family="Inter, system-ui, sans-serif" font-size="10" fill="#2B313B">Isotropic &rarr; ln|H|&#x208A;</text>
+            <rect x="8" y="133" width="116" height="22" rx="5" fill="#EEF5FB" stroke="#B9D8EE"/>
+            <text x="66" y="147.5" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="9.2" font-weight="600" fill="#0E507D">Katzenberger + Thm B.7</text>
+          </g>
+        </a>
+
+        <!-- Card 3: Gu, Lyu, Huang, Arora 2023 -->
+        <a href="#local-sgd" style="text-decoration:none">
+          <g transform="translate(302,44)">
+            <rect width="132" height="164" rx="8" fill="#FFFFFF" stroke="#CDD3DC" stroke-width="1.2"/>
+            <path d="M0,8 a8,8 0 0,1 8,-8 h116 a8,8 0 0,1 8,8 v20 h-132 z" fill="#EEF5FB"/>
+            <rect x="0" y="0" width="132" height="4" rx="2" fill="#0E507D"/>
+            <text x="10" y="20" font-family="Inter, system-ui, sans-serif" font-size="10.5" font-weight="700" fill="#0E507D">2023 &middot; &sect;4</text>
+            <text x="10" y="45" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="700" fill="#11151C">Gu&ndash;Lyu et al.</text>
+            <text x="10" y="61" font-family="Inter, system-ui, sans-serif" font-size="10" fill="#5C6470">ICLR 2023 (Local)</text>
+            <line x1="10" y1="71" x2="122" y2="71" stroke="#E4E7EC" stroke-width="1"/>
+            <text x="10" y="87" font-family="Inter, system-ui, sans-serif" font-size="10" fill="#2B313B">K workers, H = &alpha;/&#x03B7;</text>
+            <text x="10" y="102" font-family="JetBrains Mono, monospace" font-size="9.5" fill="#0E507D">Up to K&times; drift boost</text>
+            <text x="10" y="118" font-family="Inter, system-ui, sans-serif" font-size="10" fill="#2B313B">First &#x00D5;(&#x03B7;&#x2070;&#x00B7;&#x00B2;&#x2075;) rate!</text>
+            <rect x="8" y="133" width="116" height="22" rx="5" fill="#EEF5FB" stroke="#B9D8EE"/>
+            <text x="66" y="147.5" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="9.2" font-weight="600" fill="#0E507D">Giant-Step Moments</text>
+          </g>
+        </a>
+
+        <!-- Card 4: Wang et al. 2024 -->
+        <a href="#momentum-paradox" style="text-decoration:none">
+          <g transform="translate(446,44)">
+            <rect width="132" height="164" rx="8" fill="#FFFFFF" stroke="#CDD3DC" stroke-width="1.2"/>
+            <path d="M0,8 a8,8 0 0,1 8,-8 h116 a8,8 0 0,1 8,8 v20 h-132 z" fill="#FDF2F7"/>
+            <rect x="0" y="0" width="132" height="4" rx="2" fill="#D85E90"/>
+            <text x="10" y="20" font-family="Inter, system-ui, sans-serif" font-size="10.5" font-weight="700" fill="#B54172">2024 &middot; &sect;3.2</text>
+            <text x="10" y="45" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="700" fill="#11151C">Wang et al.</text>
+            <text x="10" y="61" font-family="Inter, system-ui, sans-serif" font-size="10" fill="#5C6470">ICLR 2024 (SGDM)</text>
+            <line x1="10" y1="71" x2="122" y2="71" stroke="#E4E7EC" stroke-width="1"/>
+            <text x="10" y="87" font-family="Inter, system-ui, sans-serif" font-size="10" fill="#2B313B">Heavy-ball SGDM</text>
+            <text x="10" y="102" font-family="JetBrains Mono, monospace" font-size="9.5" fill="#B54172">(&frac12;+&beta;/(1&minus;&beta;))&middot;V = &frac12;</text>
+            <text x="10" y="118" font-family="Inter, system-ui, sans-serif" font-size="10" fill="#2B313B">Same SDE as SGD</text>
+            <rect x="8" y="133" width="116" height="22" rx="5" fill="#FDF2F7" stroke="#F8D7E5"/>
+            <text x="66" y="147.5" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="9.2" font-weight="600" fill="#B54172">IBP + OU + KP</text>
+          </g>
+        </a>
+
+        <!-- Card 5: Li, Wen, Lyu 2025 -->
+        <a href="#adam-2scheme" style="text-decoration:none">
+          <g transform="translate(590,44)">
+            <rect width="132" height="164" rx="8" fill="#FFFFFF" stroke="#CDD3DC" stroke-width="1.2"/>
+            <path d="M0,8 a8,8 0 0,1 8,-8 h116 a8,8 0 0,1 8,8 v20 h-132 z" fill="#EDF8F5"/>
+            <rect x="0" y="0" width="132" height="4" rx="2" fill="#2E9E8B"/>
+            <text x="10" y="20" font-family="Inter, system-ui, sans-serif" font-size="10.5" font-weight="700" fill="#1E7566">2025 &middot; &sect;5</text>
+            <text x="10" y="45" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="700" fill="#11151C">Li&ndash;Wen&ndash;Lyu</text>
+            <text x="10" y="61" font-family="Inter, system-ui, sans-serif" font-size="10" fill="#5C6470">NeurIPS &rsquo;25 (Adam)</text>
+            <line x1="10" y1="71" x2="122" y2="71" stroke="#E4E7EC" stroke-width="1"/>
+            <text x="10" y="87" font-family="Inter, system-ui, sans-serif" font-size="10" fill="#2B313B">2-scheme (1&minus;&beta;&#x2082;~&eta;&sup2;)</text>
+            <text x="10" y="102" font-family="JetBrains Mono, monospace" font-size="9.5" fill="#1E7566">tr(Diag(H)&sup1;&frasl;&sup2;)</text>
+            <text x="10" y="118" font-family="Inter, system-ui, sans-serif" font-size="10" fill="#2B313B">Oblique flow &Phi;_S</text>
+            <rect x="8" y="133" width="116" height="22" rx="5" fill="#EDF8F5" stroke="#B7E4DA"/>
+            <text x="66" y="147.5" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="9.2" font-weight="600" fill="#1E7566">Precond. Giant Step</text>
+          </g>
+        </a>
+
+        <!-- Card 6: Zhang, Wen, Li, Lyu 2026 -->
+        <a href="#adam-multiscale" style="text-decoration:none">
+          <g transform="translate(734,44)">
+            <rect width="132" height="164" rx="8" fill="#FFFFFF" stroke="#CDD3DC" stroke-width="1.2"/>
+            <path d="M0,8 a8,8 0 0,1 8,-8 h116 a8,8 0 0,1 8,8 v20 h-132 z" fill="#FDF3F0"/>
+            <rect x="0" y="0" width="132" height="4" rx="2" fill="#D6654B"/>
+            <text x="10" y="20" font-family="Inter, system-ui, sans-serif" font-size="10.5" font-weight="700" fill="#B34B33">2026 &middot; &sect;6</text>
+            <text x="10" y="45" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="700" fill="#11151C">Zhang&ndash;Wen et al.</text>
+            <text x="10" y="61" font-family="Inter, system-ui, sans-serif" font-size="10" fill="#5C6470">Preprint &rsquo;26 (Adam)</text>
+            <line x1="10" y1="71" x2="122" y2="71" stroke="#E4E7EC" stroke-width="1"/>
+            <text x="10" y="87" font-family="Inter, system-ui, sans-serif" font-size="10" fill="#2B313B">Breaks &alpha; = 2 (1&le;&alpha;&lt;2)</text>
+            <text x="10" y="102" font-family="JetBrains Mono, monospace" font-size="9.5" fill="#B34B33">&alpha;=1: E[g&#x1d62; g&#x2c7c;&sup2;] drift</text>
+            <text x="10" y="118" font-family="Inter, system-ui, sans-serif" font-size="10" fill="#2B313B">3-clock phase map</text>
+            <rect x="8" y="133" width="116" height="22" rx="5" fill="#FDF3F0" stroke="#F4C2B5"/>
+            <text x="66" y="147.5" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="9.2" font-weight="600" fill="#B34B33">Multiscale Reduction</text>
+          </g>
+        </a>
+
+        <!-- Proof-engine lineage arcs below cards -->
+        <!-- Giant-step lineage: Gu '23 -> Li-Wen-Lyu '25 -->
+        <path d="M368,209 C368,244 656,244 656,212" fill="none" stroke="#2E9E8B" stroke-width="1.6" stroke-dasharray="5,3" marker-end="url(#arr-teal)"/>
+        <rect x="444" y="226" width="156" height="18" rx="4" fill="#FAF8F5"/>
+        <text x="522" y="238.5" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="9.8" font-weight="600" fill="#1E7566">Giant-step engine reused</text>
+
+        <!-- Katzenberger / Martingale lineage: Katzenberger '91 -> Zhang '26 -->
+        <path d="M80,209 C80,268 800,268 800,212" fill="none" stroke="#D6654B" stroke-width="1.5" stroke-opacity="0.85" marker-end="url(#arr-coral)"/>
+        <rect x="292" y="253" width="298" height="19" rx="4" fill="#FAF8F5"/>
+        <text x="441" y="266" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="9.8" font-weight="600" fill="#B34B33">Katzenberger spirit rebuilt from scratch for two fast clocks</text>
+      </svg>
+      <figcaption>
+        Click any paper card to jump directly to its section. In our narrative flow, we pair SGD (2022) and Momentum (2024) inside <a href="#sgd-momentum">Section 3</a> because both converge to the identical Slow SDE, then open the giant-step moment machinery for Local SGD (2023) in <a href="#local-sgd">Section 4</a> right before it powers Adam&rsquo;s $2$-scheme in <a href="#adam-2scheme">Section 5</a>.
+      </figcaption>
+    </figure>
+
+    <p>
+      To lower the cognitive barrier before we write a single theorem, here is a dictionary translating familiar deep-learning concepts into what they actually become on the $O(\eta^{-2})$ slow clock near $\Gamma$:
+    </p>
+
+    <div class="tablewrap">
+      <table class="data">
+        <thead>
+          <tr>
+            <th>Familiar Intuition</th>
+            <th>What It Becomes Near $\Gamma$</th>
+            <th>Section</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Gradient flow</strong> $\dot{\boldsymbol{\theta}} = -\nabla\mathcal{L}$</td>
+            <td>Instantaneous snap-back projection $\Phi(\boldsymbol{\theta})$ along curved flow fibers; annihilates the diverging $O(\eta^{-1})$ drift via $\partial\Phi\nabla\mathcal{L} \equiv \mathbf{0}$.</td>
+            <td><a href="#katzenberger">&sect;2</a></td>
+          </tr>
+          <tr>
+            <td><strong>Zero-mean stochastic noise</strong></td>
+            <td>Systematic deterministic drift $\frac{1}{2}\partial^2\Phi[\boldsymbol{\Sigma}]\,\mathrm{d}t$: symmetric normal kicks off a curved valley project asymmetrically toward flatter regions.</td>
+            <td><a href="#katzenberger">&sect;2</a>&ndash;<a href="#sgd-momentum">&sect;3</a></td>
+          </tr>
+          <tr>
+            <td><strong>Momentum smoothing</strong> ($\beta$)</td>
+            <td>Exact autocorrelation cancellation: per-step velocity variance shrinks by $\frac{1-\beta}{1+\beta}$, yet multi-step correlation restores $\big(\frac{1}{2}+\frac{\beta}{1-\beta}\big)\frac{1-\beta}{1+\beta} \equiv \frac{1}{2}$.</td>
+            <td><a href="#momentum-paradox">&sect;3.2</a></td>
+          </tr>
+          <tr>
+            <td><strong>Local SGD synchronization lag</strong></td>
+            <td>Asymmetric drift boost: workers fluctuate further off $\Gamma$ between syncs, boosting curvature drift up to $K\times$ while averaging keeps tangent diffusion fixed at $1/\sqrt{B}$.</td>
+            <td><a href="#local-sgd">&sect;4</a></td>
+          </tr>
+          <tr>
+            <td><strong>Adam diagonal preconditioning</strong></td>
+            <td>Oblique flow projection $\Phi_{\mathbf{S}}$ breaking rotational invariance, swapping $\operatorname{tr}(\mathbf{H})$ for the coordinate-aligned $\ell_{0.5}$-like bias $\operatorname{tr}(\operatorname{Diag}(\mathbf{H})^{1/2})$.</td>
+            <td><a href="#adam-2scheme">&sect;5</a></td>
+          </tr>
+          <tr>
+            <td><strong>PyTorch defaults</strong> ($\eta=10^{-3}, \beta_2=0.999$)</td>
+            <td>The critical $\alpha = 1$ phase transition ($1-\beta_2 \asymp \eta$), where $\mathbf{v}_k$ chases $\boldsymbol{\theta}_k$ on the same fast clock and third moments $\mathbb{E}[g_i g_j^2]$ shift fixed points off sharpness minima.</td>
+            <td><a href="#adam-multiscale">&sect;6</a></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <details class="proof-fold" id="notation-table">
+      <summary>Unified Notation Table (Translating All Six Papers Into One Consistent Symbol Set)</summary>
+      <div class="fold-body">
+        <p>
+          Across the six papers, the same letter often means three incompatible things&mdash;for example, $\alpha$ denotes label-noise variance in Li&ndash;Wen&ndash;Lyu (2025), sync horizon $\eta H$ in Gu et al. (2023), momentum scaling in Wang et al. (2024), and second-moment scaling $1-\beta_2 = c_\beta\eta^\alpha$ in Zhang et al. (2026). Throughout this tutorial, we enforce one collision-free convention:
+        </p>
+        <div class="tablewrap">
+          <table class="data">
+            <thead>
+              <tr>
+                <th>Symbol</th>
+                <th>Meaning in This Tutorial</th>
+                <th>Original Paper Aliases Resolved</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>$\boldsymbol{\theta}_k \in \mathbb{R}^d$, $\mathcal{L}(\boldsymbol{\theta})$</td>
+                <td>Discrete parameter iterate &amp; population loss</td>
+                <td>$x_\eta(k), L(x)$ in Li &rsquo;22 ($D$ dims); $x_k$ in Wang &rsquo;24</td>
+              </tr>
+              <tr>
+                <td>$\Gamma$, codim $r$</td>
+                <td>Smooth minimizer manifold ($\nabla\mathcal{L}|_\Gamma = \mathbf{0}$, constant $\operatorname{rank}(\mathbf{H}) = r$)</td>
+                <td>Codim $M$ (Li &rsquo;22, Wang &rsquo;24) or $m$ (Gu &rsquo;23, Adam &rsquo;25/&rsquo;26)</td>
+              </tr>
+              <tr>
+                <td>$\mathbf{H}(\boldsymbol{\zeta}), \mathbf{H}^\dagger$</td>
+                <td>Hessian $\nabla^2\mathcal{L}(\boldsymbol{\zeta})$ on $\Gamma$ and its Moore&ndash;Penrose pseudoinverse</td>
+                <td>$\nabla^2 L, (\nabla^2 L)^\dagger$ or $(\nabla^2\mathcal{L})^+$</td>
+              </tr>
+              <tr>
+                <td>$\mathbf{P}_\Gamma, \mathbf{P}_\perp$</td>
+                <td>Orthogonal projections onto $T_{\boldsymbol{\zeta}}\Gamma = \ker(\mathbf{H})$ and $N_{\boldsymbol{\zeta}}\Gamma = \operatorname{im}(\mathbf{H})$</td>
+                <td>$\partial\Phi$ and $\mathbf{I} - \partial\Phi = \mathbf{H}\mathbf{H}^\dagger$ (for SGD)</td>
+              </tr>
+              <tr>
+                <td>$\Phi, \Phi_{\mathbf{S}}, \Pi$</td>
+                <td>Gradient-flow limit map (SGD), preconditioned limit map (AGM), coupled $(\boldsymbol{\theta},\mathbf{v})$ limit map ($\alpha=1$)</td>
+                <td>$\Phi_F$ in Katzenberger &rsquo;91; $\Pi = (\pi, U\circ\pi)$ in Zhang &rsquo;26</td>
+              </tr>
+              <tr>
+                <td>$\boldsymbol{\zeta}(t)$, $t = k\eta^2$</td>
+                <td>Limiting Slow SDE state on $\Gamma$ in slow time $t$</td>
+                <td>$Y(t)$ (Katzenberger, Li &rsquo;22); $X_t$ (Wang &rsquo;24)</td>
+              </tr>
+              <tr>
+                <td>$\boldsymbol{\Sigma}(\boldsymbol{\theta}), \tau$</td>
+                <td>Gradient noise covariance $\sigma\sigma^\top$; label-noise scale $\boldsymbol{\Sigma}|_\Gamma = \tau\mathbf{H}$</td>
+                <td>$\tau$ replaces $c$ (Li &rsquo;22, Wang &rsquo;24) and $\alpha$ (Li&ndash;Wen&ndash;Lyu &rsquo;25)</td>
+              </tr>
+              <tr>
+                <td>$\mathcal{L}_{\mathbf{H}}(\mathbf{M})$</td>
+                <td>Normal-space Lyapunov operator $\mathbf{H}\mathbf{M} + \mathbf{M}\mathbf{H}$ (spectral inverse divides by $\lambda_i+\lambda_j$)</td>
+                <td>Unified with $\mathcal{V}_{\mathbf{H}}$ in Gu &rsquo;23 &amp; Adam &rsquo;25</td>
+              </tr>
+              <tr>
+                <td>$\alpha_{\mathrm{m}}, \alpha_{\mathrm{loc}}, \alpha$</td>
+                <td>Momentum index ($1-\beta = \gamma\eta^{\alpha_{\mathrm{m}}}$), Local SGD round length ($\alpha_{\mathrm{loc}} = \eta H$), Adam scaling ($1-\beta_2 = c_\beta\eta^\alpha$)</td>
+                <td>Disambiguates all three $\alpha$&rsquo;s cleanly</td>
+              </tr>
+              <tr>
+                <td>$\mathbf{v}_k, S(\mathbf{v}), \bar{U}, U$</td>
+                <td>Second-moment EMA, preconditioner matrix, local target $V(\boldsymbol{\Sigma}+\nabla\mathcal{L}\nabla\mathcal{L}^\top)$, manifold target $V(\boldsymbol{\Sigma}|_\Gamma)$</td>
+                <td>Shared across Li&ndash;Wen&ndash;Lyu &rsquo;25 &amp; Zhang et al. &rsquo;26</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </details>
+  </section>
+
+  <!-- ======================================================================
+       SECTION 1: MOTIVATION
+       ====================================================================== -->
+  <section id="motivation">
+    <h2>1. Why Conventional SDEs Stop Early &mdash; and the 2-Page Heart of Every Proof<a class="hanchor" href="#motivation">&para;</a></h2>
+    <p>
+      Start with vanilla discrete SGD on a smooth loss $\mathcal{L}:\mathbb{R}^d\to\mathbb{R}$:
+      $$\boldsymbol{\theta}_{k+1} = \boldsymbol{\theta}_k - \eta\big(\nabla\mathcal{L}(\boldsymbol{\theta}_k) + \mathbf{z}_k\big), \qquad \mathbb{E}[\mathbf{z}_k \mid \boldsymbol{\theta}_k] = \mathbf{0}, \quad \operatorname{Cov}(\mathbf{z}_k \mid \boldsymbol{\theta}_k) = \boldsymbol{\Sigma}(\boldsymbol{\theta}_k).$$
+      In the classic stochastic-modified-equation view (Li, Tai &amp; E, 2017/2019), we rescale iteration count by one power of the learning rate, setting <strong>fast time</strong> $t_{\mathrm{fast}} = k\eta$. Over $O(\eta^{-1})$ steps, discrete SGD closely tracks the conventional SDE
+      $$\mathrm{d}\boldsymbol{\theta}(t_{\mathrm{fast}}) = -\nabla\mathcal{L}(\boldsymbol{\theta})\,\mathrm{d}t_{\mathrm{fast}} + \sqrt{\eta}\,\boldsymbol{\Sigma}^{1/2}(\boldsymbol{\theta})\,\mathrm{d}\mathbf{W}_{t_{\mathrm{fast}}}.$$
+    </p>
+    <p>
+      As $\eta \to 0$, the diffusion scale $\sqrt{\eta}$ vanishes. The conventional SDE simply rides deterministic gradient flow down from initialization $A$ until it lands on the zero-loss minimizer manifold $\Gamma = \{\boldsymbol{\theta} : \nabla\mathcal{L}(\boldsymbol{\theta}) = \mathbf{0}\}$ at $B = \Phi(A)$&mdash;and then <strong>freezes dead</strong>. Worse still, over $O(\eta^{-1})$ steps, vanilla SGD, Heavy-Ball SGDM (with matched effective learning rate $\eta = \gamma/(1-\beta)$), and Local SGD stay within $O(\sqrt{\eta\log(1/\eta)})$ of one another. The fast clock is completely blind to implicit bias among interpolating minima.
+    </p>
+    <p>
+      To see what happens <em>after</em> zero loss, we must speed up the movie by another factor of $\eta^{-1}$ to the <strong>slow clock</strong> $t = k\eta^2$ ($O(\eta^{-2})$ discrete steps). On this timescale, the accumulated stochastic kicks $\sum_{k=1}^{T/\eta^2} \eta\mathbf{z}_k$ converge by Donsker&rsquo;s invariance principle to an $O(1)$ Brownian motion&mdash;while the restoring gradient drift $-\eta\nabla\mathcal{L}$ explodes to strength $O(\eta^{-1})$ per unit slow time!
+    </p>
+
+    <figure class="wide svg-figure" id="fig-clocks">
+      <div class="fig-head">
+        <div class="fig-title">Figure 3. Conventional $O(\eta^{-1})$ SDE vs. Slow $O(\eta^{-2})$ SDE near a minimizer manifold $\Gamma$</div>
+      </div>
+      <svg viewBox="0 0 880 248" width="100%" role="img" aria-label="Three-panel schematic comparing discrete SGD iterates, conventional O(eta^-1) SDE stalling at B, and Slow O(eta^-2) SDE projecting A to Phi(A) and drifting along Gamma to C">
+        <defs>
+          <marker id="arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M1,1.5 L8.5,5 L1,8.5 z" fill="#146CA7"/>
+          </marker>
+          <marker id="arr-coral2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M1,1.5 L8.5,5 L1,8.5 z" fill="#D6654B"/>
+          </marker>
+          <marker id="arr-violet" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M1,1.5 L8.5,5 L1,8.5 z" fill="#6C58A6"/>
+          </marker>
+        </defs>
+
+        <!-- PANEL (a): Discrete Optimizer -->
+        <g transform="translate(8,8)">
+          <rect width="278" height="232" rx="9" fill="#FFFFFF" stroke="#E4E7EC" stroke-width="1.2"/>
+          <rect x="0" y="0" width="278" height="32" rx="9" fill="#F6F7F9"/>
+          <rect x="0" y="22" width="278" height="10" fill="#F6F7F9"/>
+          <line x1="0" y1="32" x2="278" y2="32" stroke="#E4E7EC"/>
+          <text x="14" y="21" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#11151C">(a) Discrete Iterates &theta;&#x2096;</text>
+          <text x="264" y="21" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="10" fill="#5C6470">k steps</text>
+
+          <!-- Manifold Gamma -->
+          <path d="M30,174 C76,132 152,158 248,116" fill="none" stroke="#F8D7E5" stroke-width="10" stroke-linecap="round"/>
+          <path d="M30,174 C76,132 152,158 248,116" fill="none" stroke="#D85E90" stroke-width="2.6" stroke-linecap="round"/>
+          <text x="242" y="102" text-anchor="end" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="600" fill="#B54172">&Gamma; (&nabla;L = 0)</text>
+
+          <!-- Discrete trajectory: fast descent A -> B, noisy slow drift B -> C -->
+          <polyline points="56,64 62,78 72,88 78,104 88,116 94,132 104,144 113,152 122,138 134,154 146,139 158,153 171,137 183,146 196,130 208,139 221,122 232,124" fill="none" stroke="#146CA7" stroke-width="1.8" stroke-linejoin="round" marker-end="url(#arr-blue)"/>
+
+          <!-- Points A, B, C -->
+          <circle cx="56" cy="64" r="4.5" fill="#11151C"/>
+          <text x="65" y="61" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#11151C">A</text>
+          <text x="77" y="61" font-family="Inter, system-ui, sans-serif" font-size="10" fill="#5C6470">(init &theta;&#x2080;)</text>
+
+          <circle cx="104" cy="144" r="4" fill="#FFFFFF" stroke="#146CA7" stroke-width="2"/>
+          <text x="98" y="168" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#11151C">B</text>
+
+          <circle cx="234" cy="122" r="4.5" fill="#D85E90" stroke="#FFFFFF" stroke-width="1.5"/>
+          <text x="241" y="138" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#11151C">C</text>
+
+          <!-- Annotations -->
+          <text x="16" y="106" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600" fill="#146CA7">Fast drop</text>
+          <text x="16" y="119" font-family="JetBrains Mono, monospace" font-size="9.5" fill="#5C6470">O(&#x03B7;&#x207B;&#x00B9;) steps</text>
+
+          <rect x="114" y="182" width="146" height="36" rx="6" fill="#EEF5FB" stroke="#B9D8EE"/>
+          <text x="187" y="198" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600" fill="#0E507D">Noisy drift along &Gamma;</text>
+          <text x="187" y="211" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9.5" fill="#146CA7">O(&#x03B7;&#x207B;&#x00B2;) steps (B &rarr; C)</text>
+        </g>
+
+        <!-- PANEL (b): Conventional SDE -->
+        <g transform="translate(301,8)">
+          <rect width="278" height="232" rx="9" fill="#FFFFFF" stroke="#E4E7EC" stroke-width="1.2"/>
+          <rect x="0" y="0" width="278" height="32" rx="9" fill="#F6F7F9"/>
+          <rect x="0" y="22" width="278" height="10" fill="#F6F7F9"/>
+          <line x1="0" y1="32" x2="278" y2="32" stroke="#E4E7EC"/>
+          <text x="14" y="21" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#11151C">(b) Conventional SDE</text>
+          <text x="264" y="21" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="10" fill="#5C6470">t_fast = k&eta;</text>
+
+          <!-- Manifold Gamma (ghosted after B) -->
+          <path d="M30,174 C60,146 86,144 104,144" fill="none" stroke="#F8D7E5" stroke-width="10" stroke-linecap="round"/>
+          <path d="M30,174 C60,146 86,144 104,144" fill="none" stroke="#D85E90" stroke-width="2.6" stroke-linecap="round"/>
+          <path d="M104,144 C152,148 192,140 248,116" fill="none" stroke="#CDD3DC" stroke-width="2.4" stroke-dasharray="5,4" stroke-linecap="round"/>
+          <text x="242" y="102" text-anchor="end" font-family="Inter, system-ui, sans-serif" font-size="10.5" fill="#949CA8">unseen by O(&#x03B7;&#x207B;&#x00B9;)</text>
+
+          <!-- Smooth gradient flow A -> B -->
+          <path d="M56,64 C72,96 86,120 101,140" fill="none" stroke="#146CA7" stroke-width="2.3" marker-end="url(#arr-blue)"/>
+
+          <!-- Points A, B (stalled), C (ghost) -->
+          <circle cx="56" cy="64" r="4.5" fill="#11151C"/>
+          <text x="65" y="61" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#11151C">A</text>
+
+          <!-- Stalled ring at B -->
+          <circle cx="104" cy="144" r="9" fill="#FDF3F0" stroke="#D6654B" stroke-width="1.5"/>
+          <circle cx="104" cy="144" r="4" fill="#D6654B"/>
+          <text x="98" y="168" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#B34B33">B</text>
+
+          <circle cx="234" cy="122" r="4" fill="none" stroke="#949CA8" stroke-width="1.6" stroke-dasharray="2,2"/>
+          <text x="241" y="138" font-family="Inter, system-ui, sans-serif" font-size="11" fill="#949CA8">C</text>
+
+          <!-- Annotations -->
+          <text x="96" y="92" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600" fill="#146CA7">Tracks A &rarr; B</text>
+          <text x="96" y="105" font-family="JetBrains Mono, monospace" font-size="9.5" fill="#5C6470">&minus;&nabla;L dt_fast</text>
+
+          <rect x="114" y="182" width="150" height="36" rx="6" fill="#FDF3F0" stroke="#F4C2B5"/>
+          <text x="189" y="198" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600" fill="#B34B33">Freezes dead at B</text>
+          <text x="189" y="211" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9.5" fill="#D6654B">&nabla;L(B)=0, &radic;&eta; &rarr; 0</text>
+        </g>
+
+        <!-- PANEL (c): Slow SDE -->
+        <g transform="translate(594,8)">
+          <rect width="278" height="232" rx="9" fill="#FFFFFF" stroke="#E4E7EC" stroke-width="1.2"/>
+          <rect x="0" y="0" width="278" height="32" rx="9" fill="#F6F7F9"/>
+          <rect x="0" y="22" width="278" height="10" fill="#F6F7F9"/>
+          <line x1="0" y1="32" x2="278" y2="32" stroke="#E4E7EC"/>
+          <text x="14" y="21" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#11151C">(c) Slow SDE on &Gamma;</text>
+          <text x="264" y="21" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="10" fill="#B34B33">t = k&eta;&sup2;</text>
+
+          <!-- Manifold Gamma -->
+          <path d="M30,174 C76,132 152,158 248,116" fill="none" stroke="#F8D7E5" stroke-width="10" stroke-linecap="round"/>
+          <path d="M30,174 C76,132 152,158 248,116" fill="none" stroke="#D85E90" stroke-width="2.6" stroke-linecap="round"/>
+          <text x="242" y="102" text-anchor="end" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="600" fill="#B54172">&Gamma; (&nabla;L = 0)</text>
+
+          <!-- Instantaneous projection A -> Phi(A) -->
+          <path d="M56,64 C72,96 86,120 101,139" fill="none" stroke="#6C58A6" stroke-width="2" stroke-dasharray="4,3" marker-end="url(#arr-violet)"/>
+
+          <!-- Slow SDE curve along Gamma from Phi(A) to C -->
+          <path d="M104,144 C148,148 188,142 229,124" fill="none" stroke="#D6654B" stroke-width="3" stroke-linecap="round" marker-end="url(#arr-coral2)"/>
+
+          <!-- Points A, Phi(A), C -->
+          <circle cx="56" cy="64" r="4.5" fill="#11151C"/>
+          <text x="65" y="61" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#11151C">A</text>
+
+          <circle cx="104" cy="144" r="4.5" fill="#6C58A6" stroke="#FFFFFF" stroke-width="1.5"/>
+          <text x="96" y="168" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700" fill="#54418C">&Phi;(A)</text>
+
+          <circle cx="234" cy="122" r="5" fill="#D6654B" stroke="#FFFFFF" stroke-width="1.5"/>
+          <text x="242" y="138" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#B34B33">C</text>
+
+          <!-- Annotations -->
+          <text x="92" y="88" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600" fill="#54418C">Instant snap</text>
+          <text x="92" y="101" font-family="JetBrains Mono, monospace" font-size="9.5" fill="#6C58A6">t = 0&#x207A;; A &rarr; &Phi;(A)</text>
+
+          <rect x="114" y="182" width="150" height="36" rx="6" fill="#FDF3F0" stroke="#F4C2B5"/>
+          <text x="189" y="198" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600" fill="#B34B33">Implicit bias along &Gamma;</text>
+          <text x="189" y="211" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9.5" fill="#D6654B">&frac12;&part;&sup2;&Phi;[&Sigma;] dt</text>
+        </g>
+      </svg>
+      <figcaption>
+        Adapted from Li, Wen &amp; Lyu (2025, Fig. 5). The fast $O(\eta^{-1})$ clock resolves only the initial drop $A \to B$. Passing to the slow clock $t = k\eta^2$ compresses $A \to \Phi(A)$ into a $t=0^+$ jump and reveals the macroscopic implicit-bias trajectory $\Phi(A) \to C$ along $\Gamma$.
+      </figcaption>
+    </figure>
+
+    <div class="intuition-box">
+      <div class="box-title">Central Thesis: Why the Papers Are 65 Pages &mdash; and Why the Physics Takes 2 Pages</div>
+      <p>
+        Every major paper in this lineage runs between forty and seventy-five pages. It is easy to assume that the implicit bias itself must be deeply esoteric. In reality, <strong>95% of those pages are rigorous weak-convergence plumbing</strong>: Skorokhod $J_1$ tightness, stopping-time localization inside tubular neighborhoods, exponential-moment exit bounds, and backward Kolmogorov PDE telescoping.
+      </p>
+      <p>
+        If your goal is to know <em>what</em> the implicit bias is and <em>why</em> a given optimizer produces it, every result from 1991 to 2026 boils down to the exact same two-page calculation: (1) identify the fast restoring map $\Phi$ (or stationary normal variance), (2) compute the first and second moments of a stochastic kick, and (3) Taylor-expand $\Phi$ to second order. Throughout this tutorial, we lead with that physical calculation and tuck the full probabilistic machinery cleanly into collapsible proof drawers.
+      </p>
+    </div>
+
+    <div class="outline-box">
+      <div class="outline-head">Section 1 Outline &amp; Prose Plan</div>
+      <ul>
+        <li><strong>1.1 Empirical hook:</strong> Open with a concrete training curve (interpolating diagonal linear net or CIFAR ResNet) showing test error dropping long after training loss hits $10^{-6}$.</li>
+        <li><strong>1.2 Why local coupling falls short:</strong> Contrast Blanc et al. (2020)&rsquo;s local $O(\eta^{-1.6})$ coupling near a single stationary point against the global $O(\eta^{-2})$ manifold traversal needed to escape sharp basins.</li>
+        <li><strong>1.3 Reader contract:</strong> Explicit escape hatch inviting readers who want the big picture to skim the boxed theorems and interactive canvases, while pointing theorists to the collapsible 2-page derivations.</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ======================================================================
+       ACT I · SECTION 2: KATZENBERGER (1991)
+       ====================================================================== -->
+  <section id="katzenberger" class="part">
+    <span class="pk">Act I &middot; The Geometric Engine</span>
+    <h2>2. Katzenberger (1991), Unpacked Like Physics<a class="hanchor" href="#katzenberger">&para;</a></h2>
+    <p>
+      Thirty years before anyone asked what SGD does at zero loss, Gary Katzenberger (a PhD student of Thomas Kurtz) solved the exact abstract problem in <em>The Annals of Probability</em>. His 42-page paper looks terrifying if you open it at Theorem 6.3, but its physical core fits on one whiteboard.
+    </p>
+
+    <h3 id="katz-tug">2.1 The Physical Tug-of-War</h3>
+    <p>
+      Picture a particle $\mathbf{X}_n(t) \in \mathbb{R}^d$ caught in a tug-of-war between two forces. The first is a smooth deterministic restoring vector field $F$ pulling the state toward an <span class="hovercard" tabindex="0">asymptotically stable manifold<span class="hc-card" role="tooltip"><strong>Asymptotically stable manifold $\Gamma$:</strong> A smooth submanifold of equilibria ($F|_\Gamma = \mathbf{0}$) whose transverse Jacobian $\partial F(\boldsymbol{\zeta})$ has strictly negative real-part eigenvalues on the normal space, so every nearby trajectory contracts exponentially onto $\Gamma$.</span></span> of equilibria $\Gamma \subset \{\mathbf{x} : F(\mathbf{x}) = \mathbf{0}\}$, running on an ever-faster <span class="hovercard" tabindex="0">diverging clock<span class="hc-card" role="tooltip"><strong>Diverging clock $A_n(t)$ (Condition 5.2):</strong> A nondecreasing process with $A_n(0)=0$ and vanishing jumps $\sup_t \Delta A_n(t) \Rightarrow 0$ such that $\inf_{0 \le s \le T-\varepsilon}(A_n(s+\varepsilon)-A_n(s)) \Rightarrow \infty$ for every $\varepsilon &gt; 0$. In SGD&rsquo;s slow time $t=k\eta^2$, $A_n(t) = \eta_n \lfloor t/\eta_n^2\rfloor$.</span></span> $A_n(t)$. The second is a persistent stochastic perturbation $\sigma(\mathbf{X}_n)\,\mathrm{d}\mathbf{Z}_n$ that keeps kicking the state off $\Gamma$:
+      $$\mathbf{X}_n(t) = \mathbf{X}_0 + \int_0^t \sigma(\mathbf{X}_n(s-))\,\mathrm{d}\mathbf{Z}_n(s) + \int_0^t F(\mathbf{X}_n(s-))\,\mathrm{d}A_n(s).$$
+    </p>
+    <p>
+      Read each piece physically before touching any stochastic calculus. The left limit $\mathbf{X}_n(s-)$ simply records the state immediately before time $s$ so discrete jump processes like SGD fit natively. Turn off the noise ($\sigma \equiv 0$) and follow the deterministic flow $\partial_u\boldsymbol{\varphi}_F(\mathbf{x}, u) = F(\boldsymbol{\varphi}_F(\mathbf{x}, u))$; any point $\mathbf{x}$ in the basin of attraction $U_\Gamma$ relaxes to a unique limit point on the manifold:
+      $$\Phi_F(\mathbf{x}) := \lim_{u\to\infty}\boldsymbol{\varphi}_F(\mathbf{x}, u) \in \Gamma.$$
+      Now turn the noise back on and crank up the clock $A_n$ so that over <em>any</em> fixed time window $\varepsilon &gt; 0$, the elapsed flow time diverges:
+      $$\inf_{0 \le s \le T - \varepsilon}\big(A_n(s + \varepsilon) - A_n(s)\big) \longrightarrow \infty \qquad \text{as } n \to \infty.$$
+      Crucially, $F$ need <strong>not</strong> be a gradient field $-\nabla\mathcal{L}$; when $\partial F$ is asymmetric, the snap-back projection $\partial\Phi_F$ is genuinely oblique&mdash;a freedom that becomes indispensable when Adam introduces adaptive preconditioning.<sup class="fnref"><a href="#fn-1">1</a></sup>
+    </p>
+
+    <h3 id="katz-kick">2.2 Subverting the Naive Guess: The 6-Line Kick-and-Project Calculation</h3>
+    <p>
+      As $n \to \infty$, every excursion off $\Gamma$ is snapped back almost instantaneously, confining the limiting trajectory $\boldsymbol{\zeta}(t)$ to $\Gamma$. Since $F(\boldsymbol{\zeta}) = \mathbf{0}$ everywhere on $\Gamma$, one might naively expect that the restoring drift drops out completely, leaving only the noise projected onto the tangent space: $\partial\Phi_F(\boldsymbol{\zeta})\sigma(\boldsymbol{\zeta})\,\mathrm{d}\mathbf{W}_t$.
+    </p>
+    <p>
+      <strong>That naive guess is wrong.</strong> Watch what happens during a single infinitesimal slow-time step $\mathrm{d}t$:
+    </p>
+    <ol class="step-list">
+      <li><strong>Kick:</strong> Stochastic noise bumps the state $\mathbf{X} \in \Gamma$ slightly off the manifold by $\boldsymbol{\delta} = \sigma(\mathbf{X})\,\mathrm{d}\mathbf{W}_t$.</li>
+      <li><strong>Snap back:</strong> The diverging restoring clock instantaneously projects $\mathbf{X} + \boldsymbol{\delta}$ back along the deterministic flow to $\Phi_F(\mathbf{X} + \boldsymbol{\delta}) \in \Gamma$.</li>
+      <li><strong>Taylor-expand $\Phi_F$ to second order:</strong>
+        $$\Phi_F(\mathbf{X} + \boldsymbol{\delta}) - \Phi_F(\mathbf{X}) \approx \partial\Phi_F(\mathbf{X})\,\boldsymbol{\delta} + \frac{1}{2}\partial^2\Phi_F(\mathbf{X})[\boldsymbol{\delta}, \boldsymbol{\delta}].$$
+      </li>
+      <li><strong>Apply It&ocirc;&rsquo;s scaling law:</strong> Because a Brownian kick has size $\boldsymbol{\delta} \sim \sqrt{\mathrm{d}t}$, its square does <em>not</em> vanish&mdash;instead $\boldsymbol{\delta}\boldsymbol{\delta}^\top = \sigma(\mathbf{X})\sigma(\mathbf{X})^\top\,\mathrm{d}t$ (via $\mathrm{d}\mathbf{W}_t\,\mathrm{d}\mathbf{W}_t^\top = \mathbf{I}\,\mathrm{d}t$):
+        $$\Phi_F(\mathbf{X} + \boldsymbol{\delta}) - \Phi_F(\mathbf{X}) \approx \underbrace{\partial\Phi_F(\mathbf{X})\sigma(\mathbf{X})\,\mathrm{d}\mathbf{W}_t}_{O(\sqrt{\mathrm{d}t})\text{: tangential diffusion}} + \underbrace{\frac{1}{2}\partial^2\Phi_F(\mathbf{X})\!\left[\sigma(\mathbf{X})\sigma(\mathbf{X})^\top\right]\mathrm{d}t}_{O(\mathrm{d}t)\text{: curvature-induced drift}}.$$
+      </li>
+    </ol>
+    <p>
+      Although every stochastic kick has strictly zero mean, its second-order projection does not cancel: the curved flow fibers (isochrons) of $\Phi_F$ bend symmetric normal kicks asymmetrically along $\Gamma$, turning random jitter into a first-order deterministic force.
+    </p>
+
+    <!-- INTERACTIVE EQUATION DISSECTOR -->
+    <div class="eq-dissector" data-eq-id="katzenberger-master">
+      <div class="eq-label">Interactive Formula Dissector &middot; Hover or click any colored term</div>
+      <div class="eq-formula" role="group" aria-label="Katzenberger master Slow SDE dissector">
+        <span class="eq-term"
+              data-term="t1"
+              data-color="coral"
+              data-term-title="Slow-Clock Manifold State [O(1) on Γ]"
+              data-title="Slow-Clock Manifold State"
+              data-scale="O(1) in slow time t = kη²"
+              data-desc="The limiting continuous process $\boldsymbol{\zeta}(t)$ evolving strictly on the minimizer manifold $\Gamma$ after the diverging restoring clock crushes normal excursions to zero."
+              data-tip="The limiting continuous process $\boldsymbol{\zeta}(t)$ evolving strictly on $\Gamma$ after normal excursions collapse to zero."
+              tabindex="0">$\mathrm{d}\boldsymbol{\zeta}(t)$</span>
+        <span class="eq-op">$=$</span>
+        <span class="eq-term"
+              data-term="t2"
+              data-color="blue"
+              data-term-title="Oblique Tangent Diffusion [O(√dt)]"
+              data-title="Oblique Tangent Diffusion"
+              data-scale="O(√dt)"
+              data-desc="First-order projection of stochastic kicks onto $T_{\boldsymbol{\zeta}}\Gamma$ along the invariant normal subspace of $\partial F$. Orthogonal for gradient flow ($F=-\nabla\mathcal{L}$), oblique for Adam ($F=-\mathbf{S}\nabla\mathcal{L}$), and identically zero under label noise."
+              data-tip="First-order projection of noise onto $T_{\boldsymbol{\zeta}}\Gamma$: orthogonal for SGD, oblique for Adam, zero under label noise."
+              tabindex="0">$\partial\Phi_F(\boldsymbol{\zeta})\,\sigma(\boldsymbol{\zeta})\,\mathrm{d}\mathbf{W}_t$</span>
+        <span class="eq-op">$+$</span>
+        <span class="eq-term"
+              data-term="t3"
+              data-color="pink"
+              data-term-title="Second-Order Fiber-Curvature Drift [O(dt)]"
+              data-title="Second-Order Fiber-Curvature Drift"
+              data-scale="O(dt)"
+              data-desc="The engine of implicit bias. By It&ocirc;&rsquo;s scaling ($\boldsymbol{\delta}\boldsymbol{\delta}^\top = \boldsymbol{\Sigma}\,\mathrm{d}t$), $\partial^2\Phi_F[\boldsymbol{\Sigma}]$ bundles extrinsic manifold curvature (keeping $\boldsymbol{\zeta}$ glued to $\Gamma$) with transverse fiber bending (pushing iterates from sharp to flat regions)."
+              data-tip="It&ocirc; second-order shift: combines extrinsic manifold glue with transverse fiber bending from sharp to flat regions."
+              tabindex="0">$\tfrac{1}{2}\,\partial^2\Phi_F(\boldsymbol{\zeta})\!\left[\sigma(\boldsymbol{\zeta})\sigma(\boldsymbol{\zeta})^\top\right]\mathrm{d}t$</span>
+        <span class="eq-op" style="margin-left:8px;">$,\quad$</span>
+        <span class="eq-term"
+              data-term="t4"
+              data-color="violet"
+              data-term-title="Initial-Layer Snap-Back [t = 0⁺ Jump]"
+              data-title="Initial-Layer Snap-Back"
+              data-scale="O(η⁻¹) steps → t = 0⁺"
+              data-desc="For any initialization $\boldsymbol{\theta}_0 \in U_\Gamma \setminus \Gamma$, the $O(\eta^{-1})$ initial descent collapses into an instantaneous jump onto $\Gamma$ at $t=0^+$. Technically handled by subtracting the deterministic boundary layer $\mathbf{Y}_n(t) = \mathbf{X}_n(t) - \boldsymbol{\varphi}_F(\boldsymbol{\theta}_0, A_n(t)) + \Phi_F(\boldsymbol{\theta}_0)$."
+              data-tip="Instantaneous t = 0⁺ snap from initialization $\boldsymbol{\theta}_0 \in U_\Gamma$ onto $\Gamma$, handled by subtracting the initial boundary layer."
+              tabindex="0">$\boldsymbol{\zeta}(0) = \Phi_F(\boldsymbol{\theta}_0)$</span>
+      </div>
+      <div class="eq-bar">Hover or click any colored term above to inspect its scaling order and physical role.</div>
+    </div>
+
+    <div class="theorem-box">
+      <div class="box-title">Theorem (Katzenberger, 1991, Theorems 6.2 &amp; 6.3 &mdash; Single-Clock Manifold Slow SDE)</div>
+      <p>
+        Let $\Gamma \subset \{\mathbf{x} : F(\mathbf{x}) = \mathbf{0}\}$ be an asymptotically stable $C^2$ submanifold with basin of attraction $U_\Gamma$ and $C^2$ flow projection $\Phi_F : U_\Gamma \to \Gamma$. Suppose $(\mathbf{X}_n(0), \mathbf{Z}_n) \Rightarrow (\boldsymbol{\theta}_0, \mathbf{W})$ with $\boldsymbol{\theta}_0 \in U_\Gamma$, $\mathbf{Z}_n$ satisfies Kurtz&ndash;Protter uniform tightness with vanishing jumps before exit, and the clock $A_n$ has vanishing jumps ($\sup_t \Delta A_n \Rightarrow 0$) while diverging on every interval ($\inf_{s}(A_n(s+\varepsilon)-A_n(s))\Rightarrow\infty$).
+      </p>
+      <p>
+        Define the boundary-layer-corrected process $\mathbf{Y}_n(t) := \mathbf{X}_n(t) - \boldsymbol{\varphi}_F(\mathbf{X}_n(0), A_n(t)) + \Phi_F(\mathbf{X}_n(0))$. Then for any compact $K \subset U_\Gamma$ with exit time $\mu_n(K)$, the stopped sequence $(\mathbf{Y}_n^{\mu_n(K)}, \mathbf{Z}_n^{\mu_n(K)}, \mu_n(K))$ is relatively compact in the Skorokhod $J_1$ space. Every limit point $(\boldsymbol{\zeta}, \mathbf{W}, \mu)$ stays on $\Gamma$ almost surely and solves Katzenberger&rsquo;s Master Slow SDE up to $\mu$:
+        $$\boldsymbol{\zeta}(t) = \Phi_F(\boldsymbol{\theta}_0) + \int_0^{t\wedge\mu}\partial\Phi_F(\boldsymbol{\zeta}(s))\sigma(\boldsymbol{\zeta}(s))\,\mathrm{d}\mathbf{W}_s + \frac{1}{2}\int_0^{t\wedge\mu}\partial^2\Phi_F(\boldsymbol{\zeta}(s))\!\left[\sigma(\boldsymbol{\zeta}(s))\sigma(\boldsymbol{\zeta}(s))^\top\right]\mathrm{d}s.$$
+        (When $A_n(t) = \lfloor nt\rfloor$ takes fixed unit jumps, Katzenberger&rsquo;s Theorem 7.3 yields the same equation using the discrete-step projection $\Phi_F$.<sup class="fnref"><a href="#fn-2">2</a></sup>)
+      </p>
+    </div>
+
+    <details class="proof-fold" id="proof-katzenberger">
+      <summary>Under the Hood: What Katzenberger&rsquo;s 42 Pages Actually Do (4-Gear Distillation)</summary>
+      <div class="fold-body">
+        <p>
+          Strip away the Skorokhod $J_1$ topology and semimartingale bookkeeping, and Katzenberger&rsquo;s entire proof runs on four clean gears:
+        </p>
+        <ol>
+          <li><strong>Gear 1 &mdash; Lyapunov confinement + Gr&ouml;nwall ($\mathbf{X}_n - \Phi_F(\mathbf{X}_n) \Rightarrow \mathbf{0}$).</strong> Integrating squared normal distance along the deterministic flow $\boldsymbol{\varphi}_F$ constructs a $C^3$ Lyapunov function $h \ge 0$ on compact $K \subset U_\Gamma$ satisfying $h(\mathbf{x}) = 0 \iff \mathbf{x}\in\Gamma$ and $h(\mathbf{x}) \le c\langle\nabla h(\mathbf{x}), -F(\mathbf{x})\rangle$. Applying It&ocirc;&rsquo;s formula to $h(\mathbf{X}_n)$ turns the diverging clock into an exponential damper:
+            $$\mathrm{d}h(\mathbf{X}_n) \le -\frac{1}{c}h(\mathbf{X}_n)\,\mathrm{d}A_n + \mathrm{d}S_n,$$
+            where $S_n$ is an $O(1)$ fluctuation. Katzenberger&rsquo;s Stieltjes Gr&ouml;nwall inequality (Lemma 2.1) integrates this to $h(\mathbf{X}_n(t)) \le e^{-A_n(t)/c}h(\mathbf{X}_n(0)) + \int_0^t e^{-(A_n(t)-A_n(s))/c}\,\mathrm{d}S_n(s)$. Because $A_n(t)-A_n(s) \to \infty$ for all $s &lt; t$, the kernel concentrates at $s = t$ and crushes $h(\mathbf{X}_n)$ uniformly to $0$ on $[\varepsilon, T\wedge\lambda_n(K)]$.</li>
+          <li><strong>Gear 2 &mdash; Flow invariance kills the diverging drift identically.</strong> Because $\Phi_F(\boldsymbol{\varphi}_F(\mathbf{x}, u)) = \Phi_F(\mathbf{x})$ for all $u \ge 0$, differentiating at $u=0$ yields the master identity
+            $$\partial\Phi_F(\mathbf{x})\,F(\mathbf{x}) \equiv \mathbf{0} \qquad \text{for every } \mathbf{x} \in U_\Gamma.$$
+            Applying It&ocirc;&rsquo;s formula to $\Phi_F(\mathbf{X}_n(t))$ (which differs from $\mathbf{Y}_n(t)$ by $o_{\mathbb{P}}(1)$ thanks to Gear 1!) therefore annihilates the diverging $\int \partial\Phi_F(\mathbf{X}_n)F(\mathbf{X}_n)\,\mathrm{d}A_n \equiv 0$ <em>everywhere in the neighborhood</em>, leaving only finite $O(1)$ integrals against $\mathbf{Z}_n$ and $[\mathbf{Z}_n]$!</li>
+          <li><strong>Gear 3 &mdash; Localization via stopping times $\lambda_n(K), \mu_n(K)$.</strong> Uniform derivative bounds on $F, \Phi_F, \sigma$ only hold on compact subsets $K \subset U_\Gamma$, so every step is stopped upon leaving $\mathring{K}$.</li>
+          <li><strong>Gear 4 &mdash; Kurtz&ndash;Protter (1991) weak convergence.</strong> With $\mathrm{d}A_n$ gone, $\Phi_F(\mathbf{X}_n)$ is a plain stochastic integral against the uniformly tight (&ldquo;good&rdquo;) semimartingale $\mathbf{Z}_n$. Kurtz&ndash;Protter Theorems 2.2 &amp; 5.4 yield tightness and pass to the limit by substituting $\mathbf{X}_n \approx \mathbf{Y}_n \to \boldsymbol{\zeta}\in\Gamma$.</li>
+        </ol>
+        <p>
+          <strong>Why the field eventually outgrew the black box:</strong> (i) Weak convergence via Kurtz&ndash;Protter is purely qualitative&mdash;it delivers <em>zero convergence rate</em> in $\eta$; and (ii) the theorem is rigidly <strong>single-clock</strong>. Whenever an optimizer carries an extra fast state on a different timescale (SGDM&rsquo;s velocity $\mathbf{m}_k$, Local SGD&rsquo;s periodic averaging, or Adam&rsquo;s second moment $\mathbf{v}_k$ for $1 &lt; \alpha &lt; 2$), black-box Katzenberger breaks down.
+        </p>
+      </div>
+    </details>
+
+    <div class="outline-box">
+      <div class="outline-head">Section 2 Outline &amp; Prose Plan</div>
+      <ul>
+        <li><strong>2.1 Intuitive analogies:</strong> Add a brief physical analogy (e.g., Brownian bead sliding inside a stiff curved wire of varying stiffness) reinforcing why normal stiffness $F$ still matters after the bead hits the wire.</li>
+        <li><strong>2.2 Boundary layer visualization:</strong> Explain why Skorokhod $J_1$ forbids a jump at $t=0^+$ and why subtracting $\boldsymbol{\varphi}_F(\mathbf{X}_n(0), A_n(t)) - \Phi_F(\mathbf{X}_n(0))$ fixes convergence cleanly.</li>
+        <li><strong>2.3 Bridge to ML:</strong> Highlight that Katzenberger leaves $\partial^2\Phi_F$ completely abstract&mdash;setting up Li, Wang &amp; Arora (2022) to unlock it in terms of the Hessian $\mathbf{H}$ and third derivative $\nabla^3\mathcal{L}$.</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ======================================================================
+       ACT II · SECTION 3: SGD & MOMENTUM
+       ====================================================================== -->
+  <section id="sgd-momentum" class="part">
+    <span class="pk">Act II &middot; Classical Optimizers on $\Gamma$</span>
+    <h2>3. SGD &amp; Momentum: Sharpness Bias and the Autocorrelation Miracle<a class="hanchor" href="#sgd-momentum">&para;</a></h2>
+    <p>
+      Katzenberger hands us an abstract tensor $\frac{1}{2}\partial^2\Phi_F[\boldsymbol{\Sigma}]$. Before writing a single high-dimensional theorem, let us evaluate it on the simplest 2D landscape that captures <em>every</em> phenomenon in Sections 3 and 4&mdash;and watch it run live.
+    </p>
+
+    <h3>Warm-Up: The Variable-Width Valley $L(x, y) = \frac{1}{2}a(x)y^2$</h3>
+    <p>
+      Consider a flat valley floor $\Gamma = \{(x, 0) : x \in \mathbb{R}\}$ whose transverse curvature $a(x) &gt; 0$ varies with $x$:
+      $$L(x, y) = \frac{1}{2}\,a(x)\,y^2, \qquad \nabla L(x, y) = \begin{pmatrix} \frac{1}{2}a'(x)y^2 \\ a(x)y \end{pmatrix}.$$
+      Along gradient flow $\dot{x} = -\frac{1}{2}a'(x)y^2,\; \dot{y} = -a(x)y$, divide the two ODEs to eliminate time: $\frac{\mathrm{d}x}{\mathrm{d}(y^2)} = \frac{a'(x)}{4a(x)}$. Integrating from $(x,y)$ down to $y=0$ yields the exact curved projection fibers:
+      $$\Phi_x(x, y) = x - \frac{a'(x)}{4a(x)}\,y^2 + O(y^4), \qquad \Phi_y(x, y) \equiv 0.$$
+      Notice the geometry immediately! When $a'(x) &lt; 0$ (valley widening to the right), symmetric normal kicks $+y$ and $-y$ <em>both</em> square to $+y^2$ and project strictly rightward toward flatter $x$. Taking $\frac{1}{2}\partial_{yy}\Phi_x(x,0) = -\frac{a'(x)}{4a(x)}$ gives the exact slow-clock drift under normal noise variance $\sigma^2(x)$:
+      $$\dot{x}(t) = -\frac{a'(x)}{4a(x)}\,\sigma^2(x) = \begin{cases} -\dfrac{\tau}{4}\,a'(x) = -\dfrac{\tau}{4}\dfrac{\mathrm{d}}{\mathrm{d}x}\operatorname{tr}(\mathbf{H}), & \text{label noise }\sigma^2(x) = \tau a(x), \\[0.75em] -\dfrac{1}{4}\dfrac{\mathrm{d}}{\mathrm{d}x}\ln a(x) = -\dfrac{1}{4}\dfrac{\mathrm{d}}{\mathrm{d}x}\ln|\mathbf{H}|_+, & \text{isotropic noise }\sigma^2(x) = 1. \end{cases}$$
+    </p>
+
+    <!-- INTERACTIVE WIDGET #2: 2D VALLEY + MOMENTUM + LOCAL SGD -->
+    <figure class="wide widget-figure" id="fig-valley-ito">
+      <div class="fig-head">
+        <div class="fig-title">Figure 4. Interactive 2D Valley Playground: Curved Projection Fibers, Momentum Cancellation, and Local SGD Boost</div>
+      </div>
+      <div id="widget-valley-ito" class="widget-stage">
+        <div class="widget-placeholder">Loading interactive 2D valley &amp; momentum playground&hellip;</div>
+      </div>
+      <figcaption>
+        <strong>Left:</strong> Curved gradient-flow projection fibers $\Phi_x(x,y) = x - \frac{a'(x)}{4a(x)}y^2$ on $L(x,y) = \frac{1}{2}a(x)y^2$. Drag the basepoint $x_0$ along $\Gamma$ to see symmetric normal kicks project asymmetrically toward the flatter side. <strong>Right:</strong> Live discrete iterates (solid) vs. analytical Slow SDE (dashed). Switch modes between SGD, SGDM (watch the live cancellation meter stay pinned at $0.500$ for every $\beta \in [0, 1)$), and Local SGD ($K$ workers).
+      </figcaption>
+    </figure>
+
+    <h3 id="sgd-sharpness">3.1 From $\partial^2\Phi[\boldsymbol{\Sigma}]$ to Sharpness Minimization (Li, Wang &amp; Arora, 2022)</h3>
+    <p>
+      To embed discrete SGD $\boldsymbol{\theta}_{k+1} = \boldsymbol{\theta}_k - \eta(\nabla\mathcal{L}(\boldsymbol{\theta}_k) + \mathbf{z}_k)$ into Katzenberger&rsquo;s framework on the slow clock $t = k\eta^2$, simply set $A_n(t) := \eta_n\lfloor t/\eta_n^2\rfloor$ and $\mathbf{Z}_n(t) := \eta_n\sum_{k=1}^{\lfloor t/\eta_n^2\rfloor}\mathbf{z}_k$: then $\mathbf{X}_n(k\eta_n^2) = \boldsymbol{\theta}_k$ <em>identically</em> for every $k \ge 0$! Because $F = -\nabla\mathcal{L}$ has symmetric Jacobian $-\mathbf{H}$ on $\Gamma$, the tangent projection $\partial\Phi(\boldsymbol{\zeta}) = \mathbf{P}_\Gamma(\boldsymbol{\zeta}) = \mathbf{I}_d - \mathbf{H}\mathbf{H}^\dagger$ is <strong>orthogonal</strong>, and a clean compact-exhaustion upgrade removes Katzenberger&rsquo;s stopping-time headache whenever the limiting SDE exists globally.<sup class="fnref"><a href="#fn-3">3</a></sup>
+    </p>
+    <p>
+      Decompose the noise covariance at $\boldsymbol{\zeta} \in \Gamma$ into its four tangent/normal blocks $\boldsymbol{\Sigma} = \boldsymbol{\Sigma}_\parallel + \boldsymbol{\Sigma}_\perp + \boldsymbol{\Sigma}_{\parallel,\perp} + \boldsymbol{\Sigma}_{\perp,\parallel}$, and define the normal-space <strong>Lyapunov operator</strong> $\mathcal{L}_{\mathbf{H}}(\mathbf{M}) := \mathbf{H}\mathbf{M} + \mathbf{M}\mathbf{H}$ (whose unique inverse on symmetric normal matrices is $\mathcal{L}_{\mathbf{H}}^{-1}(\mathbf{B}) = \int_0^\infty e^{-s\mathbf{H}}\mathbf{B}e^{-s\mathbf{H}}\,\mathrm{d}s$, simply dividing entry $(i,j)$ by $\lambda_i + \lambda_j$ in the eigenbasis of $\mathbf{H}$).
+    </p>
+
+    <div class="theorem-box">
+      <div class="box-title">Theorem (SGD Slow SDE on $\Gamma$ &mdash; Li, Wang &amp; Arora, ICLR 2022, Theorem 4.6)</div>
+      <p>
+        Let $\Gamma$ be a smooth minimizer manifold of constant Hessian rank $r = \operatorname{rank}(\mathbf{H}(\boldsymbol{\zeta}))$ with attraction basin $U$, and suppose the SDE below admits a unique global solution staying in $U$ a.s. Then for $\boldsymbol{\theta}_0 \in U$, as $\eta \to 0$, $\boldsymbol{\theta}_{\lfloor t/\eta^2\rfloor} \Rightarrow \boldsymbol{\zeta}(t)$ with $\boldsymbol{\zeta}(0) = \Phi(\boldsymbol{\theta}_0)$, solving:
+        $$\begin{aligned}
+        \mathrm{d}\boldsymbol{\zeta}(t) &= \underbrace{\boldsymbol{\Sigma}_\parallel^{1/2}(\boldsymbol{\zeta})\,\mathrm{d}\mathbf{W}_t}_{\text{tangent diffusion}}
+        - \underbrace{\frac{1}{2}\,\mathbf{H}(\boldsymbol{\zeta})^\dagger\nabla^3\mathcal{L}(\boldsymbol{\zeta})\!\left[\boldsymbol{\Sigma}_\parallel(\boldsymbol{\zeta})\right]\mathrm{d}t}_{\text{extrinsic manifold glue (normal to }\Gamma\text{)}} \\
+        &\quad - \frac{1}{2}\,\mathbf{P}_\Gamma(\boldsymbol{\zeta})\Bigg(
+        \underbrace{2\,\nabla^3\mathcal{L}(\boldsymbol{\zeta})\!\left[\mathbf{H}(\boldsymbol{\zeta})^\dagger\boldsymbol{\Sigma}_{\perp,\parallel}(\boldsymbol{\zeta})\right]}_{\text{mixed regularization}}
+        + \underbrace{\nabla^3\mathcal{L}(\boldsymbol{\zeta})\!\left[\mathcal{L}_{\mathbf{H}(\boldsymbol{\zeta})}^{-1}(\boldsymbol{\Sigma}_\perp(\boldsymbol{\zeta}))\right]}_{\text{normal regularization}}
+        \Bigg)\mathrm{d}t.
+        \end{aligned}$$
+      </p>
+    </div>
+
+    <p>
+      Look at the four terms anatomically. The first two belong strictly to tangential motion: $\boldsymbol{\Sigma}_\parallel^{1/2}\mathrm{d}\mathbf{W}_t$ drives noise along $T_{\boldsymbol{\zeta}}\Gamma$, while $-\frac{1}{2}\mathbf{H}^\dagger\nabla^3\mathcal{L}[\boldsymbol{\Sigma}_\parallel]\,\mathrm{d}t$ points <em>purely normal</em> to $\Gamma$ and depends solely on $\Gamma$&rsquo;s extrinsic curvature (the exact It&ocirc; glue keeping $\boldsymbol{\zeta}(t)$ on a curved surface). Implicit bias lives in the second line. Beware one subtle pitfall: for arbitrary normal noise $\boldsymbol{\Sigma}_\perp$, the normal regularization drift is <em>not</em> always the gradient of a scalar sharpness measure&mdash;structured noise can even drive perpetual circular motion!<sup class="fnref"><a href="#fn-4">4</a></sup> Yet whenever $\boldsymbol{\Sigma}$ aligns algebraically with $\mathbf{H}$, a remarkable collapse occurs.
+    </p>
+
+    <div class="intuition-box">
+      <div class="box-title">The 3-Line Label-Noise Miracle (and Verified Isotropic-Noise Companion)</div>
+      <p>
+        In $\ell_2$ regression with fresh label noise of variance $\tau$, on the interpolating manifold $\Gamma = \{f_i(\boldsymbol{\theta}) = y_i\}$ the Gauss&ndash;Newton matrix equals both the Hessian and the noise covariance: $\boldsymbol{\Sigma}(\boldsymbol{\zeta}) = \tau\mathbf{H}(\boldsymbol{\zeta})$. Watch three cancellations cascade in sequence:
+      </p>
+      <ol>
+        <li><strong>Zero diffusion:</strong> Because $\operatorname{im}(\mathbf{H}) = N_{\boldsymbol{\zeta}}\Gamma$, we get $\boldsymbol{\Sigma}_\parallel = \mathbf{O}$, $\boldsymbol{\Sigma}_{\perp,\parallel} = \mathbf{O}$, and $\boldsymbol{\Sigma}_\perp = \tau\mathbf{H}$.</li>
+        <li><strong>Instant Lyapunov inverse:</strong> Check $\mathcal{L}_{\mathbf{H}}\!\big(\frac{\tau}{2}\mathbf{P}_\perp\big) = \frac{\tau}{2}(\mathbf{H}\mathbf{P}_\perp + \mathbf{P}_\perp\mathbf{H}) = \tau\mathbf{H}$, so $\mathcal{L}_{\mathbf{H}}^{-1}(\tau\mathbf{H}) = \frac{\tau}{2}\mathbf{P}_\perp = \frac{\tau}{2}(\mathbf{I}_d - \mathbf{P}_\Gamma)$.</li>
+        <li><strong>Trace collapse:</strong> Along any tangent direction $\mathbf{v}\in T_{\boldsymbol{\zeta}}\Gamma$, positive semidefiniteness of $\mathbf{H}$ on $\Gamma$ forces $\langle\mathbf{P}_\Gamma, \partial\mathbf{H}[\mathbf{v}]\rangle = 0$, so replacing $\mathbf{P}_\perp$ with $\mathbf{I}_d$ turns the Slow SDE into a pure deterministic Riemannian gradient flow minimizing sharpness:
+          $$\dot{\boldsymbol{\zeta}}(t) = -\frac{\tau}{4}\,\nabla_\Gamma\operatorname{tr}\big(\mathbf{H}(\boldsymbol{\zeta})\big).$$
+        </li>
+      </ol>
+      <p>
+        For <strong>isotropic noise</strong> $\boldsymbol{\Sigma} \equiv \mathbf{I}_d$ on $\Gamma$, we instead have $\boldsymbol{\Sigma}_\perp = \mathbf{H}\mathbf{H}^\dagger$ and $\mathcal{L}_{\mathbf{H}}^{-1}(\mathbf{H}\mathbf{H}^\dagger) = \frac{1}{2}\mathbf{H}^\dagger$, producing Riemannian Brownian motion plus log-determinant sharpness minimization:<sup class="fnref"><a href="#fn-5">5</a></sup>
+        $$\mathrm{d}\boldsymbol{\zeta}(t) = \mathbf{P}_\Gamma\,\mathrm{d}\mathbf{W}_t - \frac{1}{2}\mathbf{H}^\dagger\nabla^3\mathcal{L}[\mathbf{P}_\Gamma]\,\mathrm{d}t - \frac{1}{4}\,\nabla_\Gamma\ln|\mathbf{H}(\boldsymbol{\zeta})|_+\,\mathrm{d}t.$$
+      </p>
+    </div>
+
+    <details class="proof-fold" id="proof-sgd-d2phi">
+      <summary>2-Page Core Derivation: Computing $\partial^2\Phi[\boldsymbol{\Sigma}]$ in 10 Lines + The Elementary OU Check</summary>
+      <div class="fold-body">
+        <p><strong>Part A &mdash; Differentiating flow invariance twice.</strong> Every block of Theorem 4.6 drops straight out of two identities: $\Phi(\boldsymbol{\zeta}) = \boldsymbol{\zeta}$ for $\boldsymbol{\zeta}\in\Gamma$ and $\partial\Phi(\mathbf{z})\nabla\mathcal{L}(\mathbf{z}) \equiv \mathbf{0}$ on $U$. Differentiating the first along $\Gamma$ gives $\partial\Phi\,\mathbf{v} = \mathbf{v}$ ($\mathbf{v}\in T_{\boldsymbol{\zeta}}\Gamma$); differentiating the second at $\boldsymbol{\zeta}\in\Gamma$ gives $\partial\Phi\,\mathbf{H} = \mathbf{O}$, so $\partial\Phi = \mathbf{P}_\Gamma$. Now differentiate $\partial\Phi(\mathbf{z})\nabla\mathcal{L}(\mathbf{z}) \equiv \mathbf{0}$ <em>twice</em> at $\boldsymbol{\zeta}\in\Gamma$ along arbitrary $\mathbf{a}, \mathbf{b}\in\mathbb{R}^d$ (using $\nabla\mathcal{L}(\boldsymbol{\zeta}) = \mathbf{0}$):
+          $$\partial^2\Phi[\mathbf{a}, \mathbf{H}\mathbf{b}] + \partial^2\Phi[\mathbf{b}, \mathbf{H}\mathbf{a}] + \mathbf{P}_\Gamma\nabla^3\mathcal{L}[\mathbf{a}, \mathbf{b}] = \mathbf{0}. \tag{$\star$}$$
+        </p>
+        <ul>
+          <li><em>Tangent&ndash;tangent block ($\boldsymbol{\Sigma}_\parallel$):</em> Along a curve $\gamma(s)\subset\Gamma$ with $\gamma'(0)=\mathbf{v}$, differentiating $\nabla\mathcal{L}(\gamma(s))\equiv\mathbf{0}$ twice gives $\mathbf{H}\gamma''(0) + \nabla^3\mathcal{L}[\mathbf{v},\mathbf{v}] = \mathbf{0}$, while differentiating $\Phi(\gamma(s))=\gamma(s)$ twice gives $\partial^2\Phi[\mathbf{v},\mathbf{v}] = (\mathbf{I}_d-\mathbf{P}_\Gamma)\gamma''(0) = \mathbf{H}^\dagger\mathbf{H}\gamma''(0) = -\mathbf{H}^\dagger\nabla^3\mathcal{L}[\mathbf{v},\mathbf{v}]$.</li>
+          <li><em>Mixed block ($\boldsymbol{\Sigma}_{\perp,\parallel}$):</em> Plug $\mathbf{a} = \mathbf{v}\in T_{\boldsymbol{\zeta}}\Gamma$ ($\mathbf{H}\mathbf{v}=\mathbf{0}$) and $\mathbf{b} = \mathbf{H}^\dagger\mathbf{u}\in N_{\boldsymbol{\zeta}}\Gamma$ ($\mathbf{H}\mathbf{b}=\mathbf{u}$) into $(\star)$: $\partial^2\Phi[\mathbf{v},\mathbf{u}] = -\mathbf{P}_\Gamma\nabla^3\mathcal{L}[\mathbf{v}, \mathbf{H}^\dagger\mathbf{u}]$. Both symmetric cross blocks contribute $-2\,\mathbf{P}_\Gamma\nabla^3\mathcal{L}[\mathbf{H}^\dagger\boldsymbol{\Sigma}_{\perp,\parallel}]$.</li>
+          <li><em>Normal&ndash;normal block ($\boldsymbol{\Sigma}_\perp$):</em> For any symmetric normal matrix $\mathbf{M}$, $(\star)$ reads $\partial^2\Phi[\mathbf{H}\mathbf{M}+\mathbf{M}\mathbf{H}] = \partial^2\Phi[\mathcal{L}_{\mathbf{H}}(\mathbf{M})] = -\mathbf{P}_\Gamma\nabla^3\mathcal{L}[\mathbf{M}]$. Substituting $\mathbf{M} = \mathcal{L}_{\mathbf{H}}^{-1}(\boldsymbol{\Sigma}_\perp)$ yields $\partial^2\Phi[\boldsymbol{\Sigma}_\perp] = -\mathbf{P}_\Gamma\nabla^3\mathcal{L}[\mathcal{L}_{\mathbf{H}}^{-1}(\boldsymbol{\Sigma}_\perp)]$.</li>
+        </ul>
+        <p><strong>Part B &mdash; The elementary OU variance check (no Katzenberger needed!).</strong> Return to our 2D valley $L(x,y) = \frac{1}{2}a(x)y^2$ with normal noise $\xi_k$ of variance $\sigma^2$. Freezing $x$, the normal coordinate obeys a linear Ornstein&ndash;Uhlenbeck recursion:
+          $$y_{k+1} = (1 - \eta a)\,y_k - \eta\xi_k \implies \mathbb{E}[y_{k+1}^2] = (1 - \eta a)^2\mathbb{E}[y_k^2] + \eta^2\sigma^2 \implies \mathbb{E}[y^2]_{\mathrm{stat}} = \frac{\eta\sigma^2}{2a - \eta a^2} \approx \frac{\eta\sigma^2}{2a}.$$
+          Plug that stationary normal variance straight into the tangent update $\Delta x_k = -\frac{1}{2}\eta a'(x) y_k^2$:
+          $$\mathbb{E}[\Delta x_k] = -\frac{1}{2}\eta a'(x)\,\mathbb{E}[y_k^2] = -\frac{a'(x)\sigma^2}{4a(x)}\,\eta^2 + O(\eta^3).$$
+          Divide by the slow-time step $\Delta t = \eta^2$, and out pops $\dot{x} = -\frac{a'(x)\sigma^2}{4a(x)}$ identically! Notice how the factor $\frac{1}{2a}$ in $\mathbb{E}[y^2]$ is literally the 1D Lyapunov inverse $\mathcal{L}_a^{-1}(1) = \frac{1}{2a}$. This exact stationary-variance perspective is the seed of Gu et al.&rsquo;s elementary giant-step proof in <a href="#local-sgd">Section 4</a>.
+        </p>
+      </div>
+    </details>
+
+    <h3 id="momentum-paradox">3.2 The Momentum Paradox &amp; Exact Autocorrelation Cancellation (Wang et al., 2024)</h3>
+    <p>
+      Now add Heavy-Ball momentum. Write SGDM in normalized EMA form:
+      $$\mathbf{m}_{k+1} = \beta\,\mathbf{m}_k + (1 - \beta)\,\mathbf{g}_k, \qquad \boldsymbol{\theta}_{k+1} = \boldsymbol{\theta}_k - \eta\,\mathbf{m}_{k+1},$$
+      which is <em>iterate-by-iterate identical</em> to PyTorch&rsquo;s unnormalized Polyak momentum (<code>lr = &gamma;</code>, <code>momentum = &beta;</code>) under the effective learning rate $\eta = \frac{\gamma}{1-\beta}$.<sup class="fnref"><a href="#fn-6">6</a></sup> Does momentum amplify or weaken SGD&rsquo;s implicit bias near $\Gamma$?
+    </p>
+
+    <div class="intuition-box">
+      <div class="box-title">The Momentum Paradox: Where Did the Missing It&ocirc; Drift Go?</div>
+      <p>
+        Exponential moving averaging dramatically shrinks per-step velocity noise:
+        $$\operatorname{Cov}(\mathbf{m}_{k+1}) \approx \frac{1-\beta}{1+\beta}\,\boldsymbol{\Sigma} \qquad \Big(\text{and when } 1-\beta = \gamma\eta^{\alpha_{\mathrm{m}}},\;\alpha_{\mathrm{m}}\in(0,1),\quad \operatorname{Cov}(\mathbf{m}_{k+1}) \approx \frac{\gamma\eta^{\alpha_{\mathrm{m}}}}{2}\boldsymbol{\Sigma} \to \mathbf{0}!\Big)$$
+        Hence the single-step quadratic variation $\frac{1}{2}\partial^2\Phi[\Delta\boldsymbol{\theta}_k\Delta\boldsymbol{\theta}_k^\top] = \frac{1}{2}\eta^2\partial^2\Phi[\mathbf{m}_{k+1}\mathbf{m}_{k+1}^\top]$ shrinks by $\frac{1-\beta}{1+\beta}$&mdash;and <strong>vanishes completely</strong> as $\beta \to 1$! If quadratic variation is what drives sharpness minimization, how can SGDM possibly have the <em>exact same Slow SDE</em> as vanilla SGD?
+      </p>
+    </div>
+
+    <p>
+      <strong>The 4-line resolution:</strong> Consecutive momentum steps are positively correlated across lag $r$ with weight $\beta^r$, and that autocorrelation hides the missing curvature drift inside the <em>first-order</em> Taylor term $\partial\Phi(\boldsymbol{\theta}_k)\Delta\boldsymbol{\theta}_k$:
+    </p>
+    <ol class="step-list">
+      <li><strong>Invert the momentum EMA:</strong> Writing $\mathbf{m}_{k+1} = \mathbf{g}_k - \frac{\beta}{1-\beta}\Delta\mathbf{m}_k$ splits the step into $\Delta\boldsymbol{\theta}_k = -\eta\mathbf{g}_k + \frac{\eta\beta}{1-\beta}\Delta\mathbf{m}_k$ (equivalently, the coupled iterate $\widehat{\boldsymbol{\theta}}_k := \boldsymbol{\theta}_k - \frac{\eta\beta}{1-\beta}\mathbf{m}_k$ eliminates $\mathbf{m}_k$ from the leading increment!).</li>
+      <li><strong>Taylor-expand $\Delta\Phi(\boldsymbol{\theta}_k)$:</strong> Flow invariance $\partial\Phi\,\nabla\mathcal{L}\equiv\mathbf{0}$ kills the gradient term, leaving an oscillating piece $\frac{\eta\beta}{1-\beta}\partial\Phi(\boldsymbol{\theta}_k)\Delta\mathbf{m}_k$ alongside the shrunk quadratic variation $\frac{1}{2}\eta^2\partial^2\Phi[\mathbf{m}_{k+1}\mathbf{m}_{k+1}^\top]$.</li>
+      <li><strong>Discrete summation by parts:</strong> Using $\Delta(\partial\Phi\,\mathbf{m}_k) = \partial\Phi\,\Delta\mathbf{m}_k + (\Delta\partial\Phi)\mathbf{m}_{k+1}$ with $\Delta\partial\Phi \approx -\eta\,\partial^2\Phi[\mathbf{m}_{k+1}]$ moves the difference onto $\partial\Phi$ and <strong>flips the sign to plus</strong>:
+        $$\frac{\eta\beta}{1-\beta}\,\partial\Phi(\boldsymbol{\theta}_k)\Delta\mathbf{m}_k \approx \underbrace{\frac{\eta\beta}{1-\beta}\Delta\big(\partial\Phi(\boldsymbol{\theta}_k)\mathbf{m}_k\big)}_{\text{telescoping boundary }\to 0} + \frac{\eta^2\beta}{1-\beta}\,\partial^2\Phi(\boldsymbol{\theta}_k)\big[\mathbf{m}_{k+1}\mathbf{m}_{k+1}^\top\big].$$
+      </li>
+      <li><strong>Fast OU averaging gives exact cancellation for every $\beta \in [0, 1)$:</strong> Combining the quadratic variation ($\frac{1}{2}$) with the summation-by-parts drift ($\frac{\beta}{1-\beta}$) and multiplying by the stationary velocity covariance $\frac{1-\beta}{1+\beta}\boldsymbol{\Sigma}$ cancels $\beta$ identically:
+        $$\left(\frac{1}{2} + \frac{\beta}{1-\beta}\right) \cdot \frac{1-\beta}{1+\beta}\,\boldsymbol{\Sigma} = \frac{1+\beta}{2(1-\beta)} \cdot \frac{1-\beta}{1+\beta}\,\boldsymbol{\Sigma} \equiv \frac{1}{2}\,\boldsymbol{\Sigma}!$$
+      </li>
+    </ol>
+    <p>
+      Try dragging the $\beta$ slider in <a href="#fig-valley-ito">Figure 4</a> above: at constant $\beta$, quadratic variation contributes $\frac{1-\beta}{2(1+\beta)}$ while autocorrelation contributes $\frac{\beta}{1+\beta}$; when $1-\beta = \gamma\eta^{\alpha_{\mathrm{m}}}$ ($\alpha_{\mathrm{m}}\in(0,1)$), quadratic variation drops to zero and <strong>100% of the curvature drift</strong> flows through summation by parts!
+    </p>
+
+    <div class="theorem-box">
+      <div class="box-title">Theorem (Marginal Value of Momentum on $\Gamma$ &mdash; Wang, Malladi, Wang, Lyu &amp; Li, ICLR 2024, Theorem 4.5)</div>
+      <p>
+        For bounded-variation learning-rate schedule $\eta_k/\eta \to \lambda_t$ and subcritical momentum $1-\beta_k = \gamma_t\eta^{\alpha_{\mathrm{m}}}$ with $\alpha_{\mathrm{m}} \in (0, 1)$, both SGD and Heavy-Ball SGDM converge in slow time $t = k\eta^2$ to the <strong>exact same Slow SDE</strong> on $\Gamma$:
+        $$\mathrm{d}\boldsymbol{\zeta}(t) = \lambda_t\,\mathbf{P}_\Gamma(\boldsymbol{\zeta})\boldsymbol{\Sigma}^{1/2}(\boldsymbol{\zeta})\,\mathrm{d}\mathbf{W}_t + \frac{\lambda_t^2}{2}\,\partial^2\Phi(\boldsymbol{\zeta})\!\left[\boldsymbol{\Sigma}(\boldsymbol{\zeta})\right]\mathrm{d}t.$$
+        In particular, once learning rates are matched via $\eta = \gamma/(1-\beta)$, Heavy-Ball momentum induces the exact same label-noise sharpness flow $\dot{\boldsymbol{\zeta}} = -\frac{\tau\lambda_t^2}{4}\nabla_\Gamma\operatorname{tr}(\mathbf{H}(\boldsymbol{\zeta}))$ as vanilla SGD.
+      </p>
+    </div>
+
+    <details class="proof-fold" id="proof-sgdm-cancel">
+      <summary>2-Page Core Derivation: Exact $2\times 2$ Normal Lyapunov Check, Scope, &amp; Where Momentum DOES Change the Limit</summary>
+      <div class="fold-body">
+        <p><strong>1. The 4-line summation-by-parts algebra.</strong> Plugging $\Delta\boldsymbol{\theta}_k = -\eta\mathbf{g}_k + \frac{\eta\beta}{1-\beta}\Delta\mathbf{m}_k$ into $\Delta\Phi(\boldsymbol{\theta}_k) = \partial\Phi\Delta\boldsymbol{\theta}_k + \frac{1}{2}\partial^2\Phi[\Delta\boldsymbol{\theta}_k\Delta\boldsymbol{\theta}_k^\top] + O(\eta^3\|\mathbf{m}\|^3)$ and substituting $\partial\Phi(\boldsymbol{\theta}_k)\Delta\mathbf{m}_k = \Delta(\partial\Phi(\boldsymbol{\theta}_k)\mathbf{m}_k) - (\Delta\partial\Phi(\boldsymbol{\theta}_k))\mathbf{m}_{k+1}$ with $\Delta\partial\Phi \approx -\eta\,\partial^2\Phi[\mathbf{m}_{k+1}]$ yields:
+          $$\Delta\Phi(\boldsymbol{\theta}_k) = -\eta\,\partial\Phi(\boldsymbol{\theta}_k)\boldsymbol{\Sigma}^{1/2}\boldsymbol{\xi}_k + \frac{\eta\beta}{1-\beta}\Delta\big(\partial\Phi(\boldsymbol{\theta}_k)\mathbf{m}_k\big) + \eta^2\left(\frac{1}{2} + \frac{\beta}{1-\beta}\right)\partial^2\Phi(\boldsymbol{\theta}_k)\big[\mathbf{m}_{k+1}\mathbf{m}_{k+1}^\top\big] + O(\eta^3\|\mathbf{m}\|^3).$$
+          Because $\mathbf{m}_k$ relaxes on the fast timescale $(1-\beta)^{-1} = \Theta(\eta^{-\alpha_{\mathrm{m}}}) \ll \eta^{-1}$, Calzolari&ndash;Marchetti averaging replaces $\mathbf{m}_{k+1}\mathbf{m}_{k+1}^\top$ by $\frac{1-\beta}{1+\beta}\boldsymbol{\Sigma}$ (proven via It&ocirc;&rsquo;s formula on $\partial^2\Phi[\mathbf{m},\mathbf{m}]$ in Wang et al. Lemma C.18), cancelling $\beta$ completely.
+        </p>
+        <p><strong>2. Independent $2\times 2$ Lyapunov check on $L(x,y) = \frac{1}{2}a(x)y^2$.</strong> Solve the stationary second moments of $m_{k+1} = \beta m_k + (1-\beta)(ay_k + \xi_k),\; y_{k+1} = y_k - \eta m_{k+1}$ exactly:
+          $$V_{mm} = \frac{1-\beta}{1+\beta - \frac{1-\beta}{2}a\eta}\,\sigma^2, \qquad V_{ym} = -\frac{\eta}{2}V_{mm}, \qquad V_{yy} = \frac{1+\beta}{2(1-\beta)a}\,\eta V_{mm} = \frac{\eta\sigma^2}{2a} + O\big((1-\beta)\eta^2\big).$$
+          Even though momentum shrinks velocity variance $V_{mm}$ by $\frac{1-\beta}{1+\beta}$, momentum <em>overshoot</em> ($V_{ym} &lt; 0$) inflates position variance $V_{yy}$ by the exact reciprocal $\frac{1+\beta}{1-\beta}$, leaving $\mathbb{E}[y^2] = \frac{\eta\sigma^2}{2a}$ and the slow drift $\dot{x} = -\frac{a'(x)\sigma^2}{4a(x)}$ completely independent of $\beta$!
+        </p>
+        <p><strong>3. Two crucial scope boundaries:</strong>
+        </p>
+        <ul>
+          <li><em>What Wang et al. (2024) cover &mdash; and do not cover:</em> Their theorem analyzes <strong>Heavy-Ball SGDM exclusively</strong> (not RMSProp, Adam, or Nesterov). Adaptive optimizers in the $O(\eta^{-2})$ slow regime behave completely differently and wait for <a href="#adam-2scheme">Sections 5&ndash;6</a>!</li>
+          <li><em>Where momentum DOES alter the limit ($\alpha_{\mathrm{m}} = 1$):</em> At the critical scaling $1-\beta = c\eta$, momentum memory $(1-\beta)^{-1} = \Theta(\eta^{-1})$ matches the optimization timescale, and SGDM converges instead to the <strong>underdamped Langevin SDE</strong> $\mathrm{d}\boldsymbol{\theta} = -\mathbf{m}\,\mathrm{d}t_{\mathrm{fast}},\; \mathrm{d}\mathbf{m} = -c(\mathbf{m}-\nabla\mathcal{L})\,\mathrm{d}t_{\mathrm{fast}} + c\boldsymbol{\Sigma}^{1/2}\mathrm{d}\mathbf{W}$, genuinely distinct from SGD.</li>
+          <li><em>Why Katzenberger couldn&rsquo;t be black-boxed here:</em> In the augmented state $(\boldsymbol{\theta}_k, \mathbf{m}_k)$, $\mathbf{m}_k$ relaxes at rate $\eta^{\alpha_{\mathrm{m}}-2}$ while $\boldsymbol{\theta}_k$ relaxes to $\Gamma$ at rate $\eta^{-1}$&mdash;two mismatched fast clocks! Wang et al. therefore combine Katzenberger&rsquo;s Lyapunov confinement with Kurtz&ndash;Protter directly, a first preview of the two-clock breakdown that will hit Adam at full force in <a href="#adam-multiscale">Section 6</a>.</li>
+        </ul>
+      </div>
+    </details>
+
+    <div class="outline-box">
+      <div class="outline-head">Section 3 Outline &amp; Prose Plan</div>
+      <ul>
+        <li><strong>3.1 Sparse recovery application:</strong> Include Li, Wang &amp; Arora&rsquo;s overparameterized linear model $f_i(\mathbf{u},\mathbf{v}) = \mathbf{z}_i^\top(\mathbf{u}^{\odot 2}-\mathbf{v}^{\odot 2})$, showing how $\operatorname{tr}(\mathbf{H})$ equals a data-weighted $\ell_1$ norm and lets label-noise SGD escape the kernel regime with $n = O(\kappa\ln d)$ samples.</li>
+        <li><strong>3.2 Practical takeaway for momentum:</strong> Clarify why practitioners still love momentum in finite-step training (acceleration at large $\eta$ or near $\alpha_{\mathrm{m}} = 1$, plus matching effective LR $\eta = \gamma/(1-\beta)$ before claiming generalization gains).</li>
+        <li><strong>3.3 Transition to Section 4:</strong> Pose the natural next question: if we want an explicit convergence rate in $\eta$&mdash;or want to analyze multi-worker Local SGD&mdash;how do we throw away Skorokhod topology altogether?</li>
+      </ul>
+    </div>
+  </section>
+
+<!-- =========================================================================
+     PART II · Sections 4–8, Footnotes (7–12), References, Citation, Footer
+     Mounted inside <main class="col"> immediately after partials/sections_part1.html
+     ========================================================================= -->
+
+<!-- ===================== ACT III · SECTION 4 ===================== -->
+<section id="local-sgd" class="part">
+  <span class="pk">Act III · Elementary Moments &amp; Distributed Drift</span>
+  <h2>4. Opening the Black Box: Giant-Step Moments &amp; Local SGD<a class="hanchor" href="#local-sgd" aria-label="Link to Section 4">¶</a></h2>
+
+  <p>Katzenberger's theorem is an astonishing piece of stochastic calculus, yet applying it to modern optimization theory leaves two nagging frustrations. First, its weak convergence is <strong>purely qualitative</strong>: Skorokhod compactness and Kurtz–Protter tightness prove $\boldsymbol{\theta}_{\lfloor t/\eta^2\rfloor} \Rightarrow \boldsymbol{\zeta}(t)$ as $\eta \to 0$, but offer <em>no convergence rate</em> in $\eta$. Second, its plumbing is <strong>fragile</strong>: the moment an algorithm stops looking like a single clean semimartingale driven by one diverging clock — as in multi-worker Local SGD or adaptive methods like Adam — the black box refuses to accept it.</p>
+
+  <p><strong>Gu, Lyu, Huang &amp; Arora (ICLR 2023)</strong><sup class="fnref"><a href="#fn-7">7</a></sup> broke open the black box. To explain why distributed Local SGD (FedAvg) empirically generalizes <em>better</em> than synchronized SGD at the same global batch size, they replaced all of Kurtz–Protter with an elementary <strong>giant-step moment-matching</strong> proof built purely from Taylor expansions, linear covariance recursions, and the backward Kolmogorov PDE. As a bonus, setting the number of workers $K = 1$ delivered the <strong>first quantitative weak-approximation rate</strong> $\widetilde{\mathcal{O}}(\eta^{0.25})$ for vanilla SGD's Slow SDE.</p>
+
+  <h3 id="giant-step-recipe">4.1 The Giant-Step Moment-Matching Recipe</h3>
+
+  <p>If you want an elementary proof that $\Phi(\bar{\boldsymbol{\theta}}^{(s)})$ tracks a Slow SDE $\boldsymbol{\zeta}(t)$ without invoking Kurtz–Protter, the natural instinct is to compute the first and second moments of $\Delta\Phi$ over a single step ($\Delta t = \eta^2$) or a single communication round ($\Delta t = H\eta^2 = \alpha_{\mathrm{loc}}\eta$). Why does that fail immediately?</p>
+
+  <p>Because on a single round, the worker's normal offset $\mathbf{y} = \bar{\boldsymbol{\theta}}^{(s)} - \Phi(\bar{\boldsymbol{\theta}}^{(s)}) = \mathcal{O}(\sqrt{\eta})$ has <strong>not yet relaxed</strong> to its stationary Ornstein–Uhlenbeck covariance. That transient initial offset injects an $\mathcal{O}(\eta)$ bias into $\mathbb{E}[\Delta\Phi]$ on every round — and summing $T/(\alpha_{\mathrm{loc}}\eta)$ rounds turns $\mathcal{O}(\eta)$ per round into an $\mathcal{O}(1)$ error!</p>
+
+  <p>Gu et al.'s fix is wonderfully physical: group $R_{\mathrm{grp}} = \lfloor \alpha_{\mathrm{loc}}^{-1}\eta^{-\beta}\rfloor$ consecutive rounds ($\beta \in (0, 0.5)$) into a single <strong>giant step</strong> of slow-time duration $\eta_e := R_{\mathrm{grp}} H \eta^2 = \Theta(\eta^{1-\beta})$, comprising $\Theta(\eta^{-1-\beta})$ discrete iterations. Inside each giant step, the first $R_0 = \Theta(\alpha_{\mathrm{loc}}^{-1}\log(1/\eta)) = \widetilde{\mathcal{O}}(1)$ rounds act as a <strong>burn-in window</strong> during which the normal covariance forgets its starting offset exponentially fast; the remaining $R_{\mathrm{grp}} - R_0$ rounds sit cleanly in periodic equilibrium.</p>
+
+  <figure class="wide" id="fig-giant-step-scales">
+    <svg viewBox="0 0 840 318" width="100%" role="img" aria-label="Three-level timescale decomposition of giant-step moment matching and optimal beta equals 0.25 error balance" style="display:block;background:#FFFFFF;border:1px solid #E4E7EC;border-radius:10px;">
+      <defs>
+        <marker id="gs-arr-pink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#D85E90"/>
+        </marker>
+        <marker id="gs-arr-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+          <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#949CA8"/>
+        </marker>
+      </defs>
+
+      <!-- Left Panel: 3-Level Timescale Decomposition -->
+      <text x="24" y="28" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="700" letter-spacing="0.06em" fill="#5C6470">THREE-LEVEL TIMESCALE HIERARCHY (SLOW CLOCK t = kη²)</text>
+
+      <!-- Level 1: 1 Step -->
+      <text x="24" y="64" font-family="Inter, system-ui, sans-serif" font-size="12.5" font-weight="600" fill="#11151C">1 Step</text>
+      <rect x="132" y="51" width="18" height="18" rx="3" fill="#EEF5FB" stroke="#146CA7" stroke-width="1.5"/>
+      <text x="160" y="64" font-family="JetBrains Mono, monospace" font-size="11" fill="#5C6470">step size η  ·  Δt = η²</text>
+
+      <!-- Connector 1 -> 2 -->
+      <line x1="141" y1="71" x2="141" y2="95" stroke="#CDD3DC" stroke-width="1.2" stroke-dasharray="3 2"/>
+      <line x1="150" y1="71" x2="266" y2="95" stroke="#CDD3DC" stroke-width="1.2" stroke-dasharray="3 2"/>
+
+      <!-- Level 2: 1 Comm Round -->
+      <text x="24" y="114" font-family="Inter, system-ui, sans-serif" font-size="12.5" font-weight="600" fill="#11151C">1 Round (H)</text>
+      <rect x="132" y="98" width="134" height="24" rx="4" fill="#EEF5FB" stroke="#146CA7" stroke-width="1.5"/>
+      <line x1="155" y1="98" x2="155" y2="122" stroke="#B9D8EE" stroke-width="1"/>
+      <line x1="178" y1="98" x2="178" y2="122" stroke="#B9D8EE" stroke-width="1"/>
+      <line x1="201" y1="98" x2="201" y2="122" stroke="#B9D8EE" stroke-width="1"/>
+      <line x1="224" y1="98" x2="224" y2="122" stroke="#B9D8EE" stroke-width="1"/>
+      <line x1="247" y1="98" x2="247" y2="122" stroke="#B9D8EE" stroke-width="1"/>
+      <circle cx="266" cy="110" r="4.5" fill="#2E9E8B"/>
+      <text x="278" y="114" font-family="JetBrains Mono, monospace" font-size="11" fill="#1E7566">sync (K workers)</text>
+      <text x="132" y="137" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#5C6470">H = α_loc / η local steps  ·  Δt = α_loc·η</text>
+
+      <!-- Connector 2 -> 3 -->
+      <line x1="132" y1="143" x2="132" y2="164" stroke="#CDD3DC" stroke-width="1.2" stroke-dasharray="3 2"/>
+      <line x1="266" y1="143" x2="486" y2="164" stroke="#CDD3DC" stroke-width="1.2" stroke-dasharray="3 2"/>
+
+      <!-- Level 3: 1 Giant Step -->
+      <text x="24" y="182" font-family="Inter, system-ui, sans-serif" font-size="12.5" font-weight="600" fill="#11151C">1 Giant Step</text>
+      <!-- Burn-in block -->
+      <rect x="132" y="166" width="84" height="28" rx="4" fill="#FDF3F0" stroke="#D6654B" stroke-width="1.6"/>
+      <text x="174" y="184" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="600" fill="#B34B33">R₀ burn-in</text>
+      <!-- Equilibrated block -->
+      <rect x="220" y="166" width="266" height="28" rx="4" fill="#EEF5FB" stroke="#146CA7" stroke-width="1.6"/>
+      <text x="353" y="184" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="600" fill="#0E507D">R_grp − R₀ stationary rounds (periodic OU eq.)</text>
+      <text x="132" y="210" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#5C6470">R_grp·H = η⁻¹⁻ᵝ steps  ·  Δt = η_e = η¹⁻ᵝ  (R₀ = Õ(1) discarded)</text>
+
+      <!-- Connector 3 -> 4 -->
+      <line x1="132" y1="218" x2="132" y2="240" stroke="#CDD3DC" stroke-width="1.2" stroke-dasharray="3 2"/>
+      <line x1="486" y1="218" x2="486" y2="240" stroke="#CDD3DC" stroke-width="1.2" stroke-dasharray="3 2"/>
+
+      <!-- Level 4: Full Slow Horizon -->
+      <text x="24" y="258" font-family="Inter, system-ui, sans-serif" font-size="12.5" font-weight="600" fill="#11151C">Slow Horizon</text>
+      <rect x="132" y="242" width="354" height="26" rx="5" fill="#FDF2F7" stroke="#D85E90" stroke-width="1.6"/>
+      <line x1="191" y1="242" x2="191" y2="268" stroke="#F8D7E5" stroke-width="1.4"/>
+      <line x1="250" y1="242" x2="250" y2="268" stroke="#F8D7E5" stroke-width="1.4"/>
+      <line x1="309" y1="242" x2="309" y2="268" stroke="#F8D7E5" stroke-width="1.4"/>
+      <line x1="368" y1="242" x2="368" y2="268" stroke="#F8D7E5" stroke-width="1.4"/>
+      <line x1="427" y1="242" x2="427" y2="268" stroke="#F8D7E5" stroke-width="1.4"/>
+      <text x="309" y="259" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="600" fill="#B54172">T / η_e = T·ηᵝ⁻¹ giant steps  (T·η⁻² total steps)</text>
+      <line x1="134" y1="284" x2="480" y2="284" stroke="#D85E90" stroke-width="1.6" marker-end="url(#gs-arr-pink)"/>
+      <text x="308" y="301" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="11" fill="#5C6470">Backward Kolmogorov PDE telescoping on Γ  (slow time T = O(1))</text>
+
+      <!-- Vertical Divider -->
+      <line x1="516" y1="20" x2="516" y2="298" stroke="#E4E7EC" stroke-width="1.2"/>
+
+      <!-- Right Panel: Bias-vs-Burnin Error Balance -->
+      <text x="538" y="28" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="700" letter-spacing="0.06em" fill="#5C6470">ERROR EXPONENT BALANCE</text>
+
+      <!-- Plot area: x in [572, 804] (w=232), y in [66, 238] (h=172) -->
+      <!-- Grid lines -->
+      <line x1="572" y1="152" x2="804" y2="152" stroke="#F0F2F5" stroke-width="1"/>
+      <line x1="688" y1="66" x2="688" y2="238" stroke="#F0F2F5" stroke-width="1"/>
+
+      <!-- Axes -->
+      <line x1="572" y1="238" x2="810" y2="238" stroke="#949CA8" stroke-width="1.4" marker-end="url(#gs-arr-muted)"/>
+      <line x1="572" y1="238" x2="572" y2="58" stroke="#949CA8" stroke-width="1.4" marker-end="url(#gs-arr-muted)"/>
+
+      <!-- Shaded effective exponent = min(beta, 0.5-beta) -->
+      <polygon points="572,238 688,152 804,238" fill="#FDF2F7" opacity="0.85"/>
+
+      <!-- Burn-in bias line: p = beta from (0,0) -> (0.5, 0.5) -->
+      <line x1="572" y1="238" x2="804" y2="66" stroke="#D6654B" stroke-width="2.4"/>
+      <text x="730" y="96" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="600" fill="#B34B33">Burn-in bias</text>
+      <text x="730" y="111" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#B34B33">Õ(ηᵝ)</text>
+
+      <!-- Freeze Taylor line: p = 0.5 - beta from (0, 0.5) -> (0.5, 0) -->
+      <line x1="572" y1="66" x2="804" y2="238" stroke="#6C58A6" stroke-width="2.4"/>
+      <text x="582" y="96" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="600" fill="#54418C">Freeze error</text>
+      <text x="582" y="111" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#54418C">Õ(η⁰·⁵⁻ᵝ)</text>
+
+      <!-- Drop lines & optimum dot at (0.25, 0.25) -> (688, 152) -->
+      <line x1="688" y1="152" x2="688" y2="238" stroke="#D85E90" stroke-width="1.3" stroke-dasharray="4 3"/>
+      <line x1="572" y1="152" x2="688" y2="152" stroke="#D85E90" stroke-width="1.3" stroke-dasharray="4 3"/>
+      <circle cx="688" cy="152" r="6" fill="#D85E90" stroke="#FFFFFF" stroke-width="2"/>
+
+      <!-- Optimum pill callout -->
+      <rect x="615" y="176" width="146" height="36" rx="6" fill="#FFFFFF" stroke="#D85E90" stroke-width="1.4"/>
+      <text x="688" y="192" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700" fill="#B54172">β* = 0.25 optimal</text>
+      <text x="688" y="206" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#11151C">Weak err = Õ(η⁰·²⁵)</text>
+
+      <!-- Axis Ticks & Labels -->
+      <text x="572" y="254" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#5C6470">0</text>
+      <text x="688" y="254" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="700" fill="#B54172">0.25</text>
+      <text x="804" y="254" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#5C6470">0.50</text>
+      <text x="688" y="274" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="11.5" fill="#5C6470">Giant-step exponent β</text>
+
+      <text x="564" y="241" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#5C6470">0</text>
+      <text x="564" y="156" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="700" fill="#B54172">0.25</text>
+      <text x="564" y="70" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#5C6470">0.50</text>
+      <text x="540" y="152" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="11" fill="#5C6470" transform="rotate(-90 540 152)">Rate exponent p</text>
+      <text x="688" y="301" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#5C6470">ηᵝ⁻¹·(Õ(η) + Õ(η¹·⁵⁻²ᵝ)) = Õ(ηᵝ) + Õ(η⁰·⁵⁻ᵝ)</text>
+    </svg>
+    <figcaption>
+      <strong>The giant-step moment-matching engine (Gu et al., ICLR 2023).</strong>
+      <em>Left:</em> Bundling $R_{\mathrm{grp}} = \lfloor \alpha_{\mathrm{loc}}^{-1}\eta^{-\beta}\rfloor$ communication rounds ($\eta^{-1-\beta}$ steps) gives each giant step slow-time length $\eta_e = \eta^{1-\beta}$, isolating $R_0 = \widetilde{\mathcal{O}}(1)$ <span class="c-coral">burn-in rounds</span> from $R_{\mathrm{grp}} - R_0$ <span class="c-blue">equilibrated rounds</span>.
+      <em>Right:</em> Balancing the accumulated burn-in error $\widetilde{\mathcal{O}}(\eta^\beta)$ against the basepoint-freeze Taylor error $\widetilde{\mathcal{O}}(\eta^{0.5-\beta})$ pins the optimal exponent at <span class="c-pink">$\beta = 0.25$</span>, yielding a quantitative $\widetilde{\mathcal{O}}(\eta^{0.25})$ weak error bound.
+    </figcaption>
+  </figure>
+
+  <p>Once the timescale hierarchy is in place, the entire proof condenses into a transparent three-step physical recipe:</p>
+
+  <ol>
+    <li><strong>High-probability $\widetilde{\mathcal{O}}(\sqrt{\eta})$ confinement.</strong> Near a compact minimizer manifold $\Gamma$, the loss obeys a local $\mu$-PL inequality. Applying Azuma–Hoeffding concentration to $\sqrt{\mathcal{L}(\bar{\boldsymbol{\theta}}) - \mathcal{L}^*}$ shows that after $\mathcal{O}(\alpha_{\mathrm{loc}}^{-1}\log(1/\eta))$ burn-in rounds, the iterates remain inside an $\widetilde{\mathcal{O}}(\sqrt{\eta})$ tube around $\Gamma$ across all $T\eta^{-2}$ steps with probability $1 - \mathcal{O}(\eta^{100})$. Freezing a coupled truncated process on rare exit removes stopping-time subtleties cleanly.</li>
+    <li><strong>Giant-step first and second moments.</strong> Freeze the basepoint $\boldsymbol{\phi}_0 = \Phi(\bar{\boldsymbol{\theta}}^{(0)})$ at the start of a giant step of slow-time length $\eta_e = \eta^{1-\beta}$, discard the $R_0 = \widetilde{\mathcal{O}}(1)$ mixing rounds (costing $\widetilde{\mathcal{O}}(\eta)$ per giant step), and track elementary linear recursions for same-worker and cross-worker normal covariances across the equilibrated rounds. This matches $\mathbb{E}[\Delta\Phi]$ and $\mathbb{E}[\Delta\Phi\Delta\Phi^\top]$ to the Slow SDE generator up to $\widetilde{\mathcal{O}}(\eta) + \widetilde{\mathcal{O}}(\eta^{1.5-2\beta})$.</li>
+    <li><strong>Telescoping via the <span class="hovercard" tabindex="0">backward Kolmogorov PDE<span class="hc-card" role="tooltip">For a smooth test function $g$ and SDE $\boldsymbol{\zeta}(t)$, $u(\boldsymbol{\phi}, s, T) := \mathbb{E}[g(\boldsymbol{\zeta}(T))\mid \boldsymbol{\zeta}(s)=\boldsymbol{\phi}]$ solves $\partial_s u + \mathcal{A} u = 0$ with $u(\cdot,T,T)=g$. Telescoping across giant steps converts local 1st/2nd-moment matching directly into a global weak-error bound.</span></span>.</strong> Define $u(\boldsymbol{\phi}, s, T) := \mathbb{E}[g(\boldsymbol{\zeta}(T)) \mid \boldsymbol{\zeta}(s) = \boldsymbol{\phi}]$ for any $C^3$ test function $g$. Telescoping $\mathbb{E}[g(\Phi(\bar{\boldsymbol{\theta}}^{(N)}))] - \mathbb{E}[g(\boldsymbol{\zeta}(T))]$ across $T/\eta_e = \Theta(\eta^{\beta-1})$ giant steps and Taylor-expanding $u$ to third order multiplies the per-giant-step error by $\eta^{\beta-1}$, leaving global weak error $\widetilde{\mathcal{O}}(\eta^\beta) + \widetilde{\mathcal{O}}(\eta^{0.5-\beta})$. Setting $\beta = 0.25$ balances both terms at $\widetilde{\mathcal{O}}(\eta^{0.25})$.</li>
+  </ol>
+
+  <h3 id="local-sgd-sde">4.2 What Local SGD Actually Changes</h3>
+
+  <p>Consider Local SGD with $K$ workers, global batch size $B$, local batch size $B_{\mathrm{loc}} = B/K$, and $H = \alpha_{\mathrm{loc}}/\eta$ local steps per communication round (single-sample gradient covariance $\boldsymbol{\Sigma}(\boldsymbol{\theta})$). Before going to $t = k\eta^2$, Gu et al. establish a striking negative benchmark: over $\mathcal{O}(\eta^{-1})$ steps, the averaged Local SGD iterate $\bar{\boldsymbol{\theta}}^{(s)}$ and parallel SGD $\mathbf{w}_{sH}$ stay within $\widetilde{\mathcal{O}}(\sqrt{\eta})$ of each other. In other words, <strong>an $\mathcal{O}(\eta^{-1})$ conventional SDE sees ZERO difference between Local SGD and synchronized SGD</strong>.</p>
+
+  <p>Only on the slow clock $t = sH\eta^2 = k\eta^2$ does the separation appear — and it enters with surgical precision. Write $P_{\boldsymbol{\zeta}}(\mathbf{A}\,\mathrm{d}\mathbf{W}_t + \mathbf{b}\,\mathrm{d}t) := \partial\Phi(\boldsymbol{\zeta})\mathbf{A}\,\mathrm{d}\mathbf{W}_t + \big(\partial\Phi(\boldsymbol{\zeta})\mathbf{b} + \frac{1}{2}\partial^2\Phi(\boldsymbol{\zeta})[\mathbf{A}\mathbf{A}^\top]\big)\mathrm{d}t$ for the Itô manifold projection, and $\boldsymbol{\Sigma}_\Diamond := \boldsymbol{\Sigma} - \boldsymbol{\Sigma}_\parallel$ for the non-tangential covariance.</p>
+
+  <div class="theorem-box">
+    <div class="box-title">Theorem 4.1 — Local SGD Slow SDE &amp; Label-Noise Flow (Gu, Lyu, Huang &amp; Arora, ICLR 2023)</div>
+    <p>Let $H = \alpha_{\mathrm{loc}}/\eta$ with constant $\alpha_{\mathrm{loc}} > 0$ and compact smooth $\Gamma$. In slow time $t = sH\eta^2$, Local SGD with $K$ workers and global batch $B$ approximates the Slow SDE on $\Gamma$ with quantitative weak error $\max_s\big|\mathbb{E}[g(\Phi(\bar{\boldsymbol{\theta}}^{(s)}))] - \mathbb{E}[g(\boldsymbol{\zeta}(sH\eta^2))]\big| = \widetilde{\mathcal{O}}(\eta^{0.25})$ for every $C^3$ test function $g$:</p>
+    $$\mathrm{d}\boldsymbol{\zeta}(t) = P_{\boldsymbol{\zeta}}\!\left(\frac{1}{\sqrt{B}}\boldsymbol{\Sigma}_\parallel^{1/2}(\boldsymbol{\zeta})\,\mathrm{d}\mathbf{W}_t - \frac{1}{2B}\nabla^3\mathcal{L}(\boldsymbol{\zeta})\!\left[\widehat{\boldsymbol{\Sigma}}_\Diamond(\boldsymbol{\zeta}) + (K - 1)\widehat{\boldsymbol{\Psi}}(\boldsymbol{\zeta})\right]\mathrm{d}t\right),$$
+    <p>where, in the Hessian eigenbasis $\mathbf{H}(\boldsymbol{\zeta}) = \sum_i \lambda_i \mathbf{v}_i\mathbf{v}_i^\top$, $\widehat{\boldsymbol{\Sigma}}_\Diamond$ weights mode $(i,j)$ by $\frac{1}{\lambda_i+\lambda_j}$ while $\widehat{\boldsymbol{\Psi}}$ weights it by $\frac{\psi(\alpha_{\mathrm{loc}}(\lambda_i+\lambda_j))}{\lambda_i+\lambda_j}$. Under <strong>label noise</strong> ($\boldsymbol{\Sigma}(\boldsymbol{\zeta}) = \tau\mathbf{H}(\boldsymbol{\zeta})$ on $\Gamma$), tangential diffusion vanishes identically and Local SGD obeys the deterministic Riemannian gradient flow:</p>
+    $$\dot{\boldsymbol{\zeta}} = -\frac{\tau}{4B}\nabla_\Gamma\!\left[\operatorname{tr}(\mathbf{H}) + \frac{K-1}{2\alpha_{\mathrm{loc}}}\operatorname{tr}\!\big(F(2\alpha_{\mathrm{loc}}\mathbf{H})\big)\right], \qquad \psi(x)=\frac{e^{-x}-1+x}{x},\;\; F(x)=\int_0^x\psi(y)\,\mathrm{d}y.$$
+  </div>
+
+  <div class="intuition-box">
+    <div class="box-title">Physical Picture — Boosting Curvature Drift by $K\times$ Without Inflating Diffusion</div>
+    <p>Try toggling to <code>Local SGD (K workers)</code> back in the <a href="#widget-valley-ito">2D valley playground in Section 3</a> and watching what happens as you raise $K$ and $\alpha_{\mathrm{loc}} = \eta H$. Just after synchronization, averaging across $K$ workers collapses the normal variance to the small global-batch level $\propto 1/B$. During the $H$ uncoupled local steps, however, each worker feels $K\times$ noisier local gradients ($B_{\mathrm{loc}} = B/K$), so its normal excursion variance inflates smoothly toward $K\times$ the synchronized equilibrium!</p>
+    <p>Because curvature drift is proportional to the time-averaged squared normal excursion $\mathbb{E}[\mathbf{y}\mathbf{y}^\top]$, Local SGD multiplies sharpness regularization by up to <strong>$K\times$</strong> (at small $\alpha_{\mathrm{loc}}$, adding a $\frac{K-1}{2}\alpha_{\mathrm{loc}}\|\mathbf{H}\|_F^2$ bonus; as $\alpha_{\mathrm{loc}} \to \infty$, approaching $-\frac{K\tau}{4B}\nabla_\Gamma\operatorname{tr}(\mathbf{H})$). Meanwhile, <strong>tangential</strong> noise accumulates linearly and is still averaged by $\frac{1}{K}$ at sync, holding tangential diffusion strictly fixed at $1/\sqrt{B}$! Scaling up vanilla SGD's learning rate inflates drift and tangential noise together; Local SGD decouples them — explaining both why Local SGD can generalize better and why accuracy is unimodal in $H$ (since the off-manifold tracking radius grows as $\mathcal{O}(\sqrt{\alpha_{\mathrm{loc}}\eta\log(1/\eta)})$).</p>
+  </div>
+
+  <details class="proof-fold">
+    <summary>2-Page Core Derivation: 2D Normal-Variance Relaxation &amp; Emergence of $\psi(2\alpha_{\mathrm{loc}} a)$</summary>
+    <div class="fold-body">
+      <p>Return to our running 2D variable-width valley $\mathcal{L}(x, y) = \frac{1}{2}a(x)y^2$ ($\Gamma = \{y = 0\}$) with single-sample normal noise variance $\sigma^2(x)$, $K$ workers, global batch $B$, and local batch $B_{\mathrm{loc}} = B/K$.</p>
+      <p><strong>1. Intra-round normal variance relaxation.</strong> At the start of a synchronized round ($t = 0$), averaging $K$ independent workers gives post-sync normal variance $V_{yy}(0) \approx \frac{\eta\sigma^2}{2aB}$ (for large $\alpha_{\mathrm{loc}}$, the post-sync average of $K$ equilibrated local workers has variance $\frac{1}{K}\cdot\frac{K\eta\sigma^2}{2aB} = \frac{\eta\sigma^2}{2aB}$, and in general the periodic fixed point satisfies the exact same relaxation). During the $H$ independent local steps $t = 0, \dots, H-1$, each worker updates $y_{m,t+1} = (1 - \eta a)y_{m,t} - \eta\xi_{m,t}$ with $\operatorname{Var}(\xi_{m,t}) = \frac{K\sigma^2}{B}$. Squaring and taking expectations gives:</p>
+      $$V_{yy}(t+1) = (1 - \eta a)^2 V_{yy}(t) + \frac{K\eta^2\sigma^2}{B} \;\approx\; (1 - 2a\eta)V_{yy}(t) + 2a\eta\cdot\frac{K\eta\sigma^2}{2aB}.$$
+      <p>Solving this linear relaxation from $V_{yy}(0) = \frac{\eta\sigma^2}{2aB}$ toward the local equilibrium $\frac{K\eta\sigma^2}{2aB}$ gives the exact intra-round variance profile:</p>
+      $$V_{yy}(t) = \frac{\eta\sigma^2}{2aB}\Big(1 + (K - 1)\big(1 - e^{-2a\eta t}\big)\Big), \qquad t \in [0, H).$$
+      <p><strong>2. Time-averaging over the round produces $\psi(2\alpha_{\mathrm{loc}} a)$ identically.</strong> Every step pushes the tangential coordinate by $\mathbb{E}[\Delta x_t] = -\frac{1}{2}\eta a'(x) V_{yy}(t)$. Averaging $V_{yy}(t)$ across $t \in [0, H)$ with $\alpha_{\mathrm{loc}} = \eta H$:</p>
+      $$\frac{1}{H}\int_0^H \big(1 - e^{-2a\eta t}\big)\,\mathrm{d}t = 1 - \frac{1 - e^{-2\alpha_{\mathrm{loc}} a}}{2\alpha_{\mathrm{loc}} a} = \frac{e^{-2\alpha_{\mathrm{loc}} a} - 1 + 2\alpha_{\mathrm{loc}} a}{2\alpha_{\mathrm{loc}} a} = \psi(2\alpha_{\mathrm{loc}} a)!$$
+      <p>Therefore the mean normal variance over the round is $\overline{V}_{yy} = \frac{\eta\sigma^2}{2aB}\big(1 + (K-1)\psi(2\alpha_{\mathrm{loc}} a)\big)$, yielding the slow-time drift (dividing by $\eta^2$):</p>
+      $$\dot{x} = -\frac{a'(x)\sigma^2(x)}{4Ba(x)}\Big(1 + (K-1)\psi(2\alpha_{\mathrm{loc}} a(x))\Big).$$
+      <p><strong>3. Integrating under label noise.</strong> Substituting $\sigma^2(x) = \tau a(x)$ cancels the denominator $a(x)$, and noting $\frac{\mathrm{d}}{\mathrm{d}x}\big[\frac{1}{2\alpha_{\mathrm{loc}}}F(2\alpha_{\mathrm{loc}} a(x))\big] = a'(x)\psi(2\alpha_{\mathrm{loc}} a(x))$ yields $\dot{x} = -\frac{\tau}{4B}\frac{\mathrm{d}}{\mathrm{d}x}\big[a(x) + \frac{K-1}{2\alpha_{\mathrm{loc}}}F(2\alpha_{\mathrm{loc}} a(x))\big]$, matching Theorem 4.1 to the exact constant.</p>
+    </div>
+  </details>
+
+  <aside class="outline-box" aria-label="Section 4 editorial outline">
+    <div class="outline-head">Section 4 Outline &amp; Prose Plan</div>
+    <ul>
+      <li><strong>Bridge from Act II:</strong> Frame Katzenberger's two limits (no rate, rigid single-clock input) as the direct motivation for Gu–Lyu's elementary moment engine.</li>
+      <li><strong>Visual anchor:</strong> 3-level giant-step timescale hierarchy + $\beta = 0.25$ error crossing diagram (Fig. 4.1).</li>
+      <li><strong>Core mechanism:</strong> Explain why $O(\eta^{-1})$ SDE is blind to Local SGD, then derive the $K\times$ normal-variance inflation vs. fixed $1/\sqrt{B}$ tangential diffusion.</li>
+    </ul>
+  </aside>
+</section>
+
+<!-- ===================== ACT IV · SECTION 5 ===================== -->
+<section id="adam-2scheme" class="part">
+  <span class="pk">Act IV · Adaptive Preconditioning in the 2-Scheme</span>
+  <h2>5. Adam in the $2$-Scheme ($\alpha = 2$): A Unique Form of Sharpness<a class="hanchor" href="#adam-2scheme" aria-label="Link to Section 5">¶</a></h2>
+
+  <p>Every optimizer we have met so far — SGD, heavy-ball momentum, and Local SGD — is rotationally invariant in parameter space. Under label noise, all three act through the unweighted Euclidean Hessian $\mathbf{H}$ and minimize spectral functions of its eigenvalues like $\operatorname{tr}(\mathbf{H})$. Yet modern deep learning rarely trains with plain SGD; it trains with <strong>Adam</strong> and its adaptive cousins, which continuously rescale every coordinate by an exponential moving average of squared gradients.</p>
+
+  <p>Does Adam minimize the same flatness metric $\operatorname{tr}(\mathbf{H})$ on a different timescale, or does coordinate-wise adaptivity rewrite the implicit regularizer itself? <strong>Li, Wen &amp; Lyu (NeurIPS 2025)</strong> answered this question cleanly by lifting Gu–Lyu's giant-step machinery to a unified family of <strong>Adaptive Gradient Methods (AGMs)</strong>.</p>
+
+  <h3 id="adam-reparam">5.1 Lifting the Giant-Step Recipe to Adaptive Preconditioners</h3>
+
+  <p>Dropping decaying bias-correction terms and weight decay, a wide family of adaptive optimizers — covering SGD, Adam, RMSProp, Adam-mini, Adalayer, AdamE-$\lambda$, and practical EMA Shampoo — fits a single three-line recursion:</p>
+
+  $$\mathbf{m}_{k+1} = \beta_1 \mathbf{m}_k + (1 - \beta_1)\mathbf{g}_k, \qquad \mathbf{v}_{k+1} = \beta_2 \mathbf{v}_k + (1 - \beta_2)V(\mathbf{g}_k\mathbf{g}_k^\top), \qquad \boldsymbol{\theta}_{k+1} = \boldsymbol{\theta}_k - \eta\,S(\mathbf{v}_{k+1})\mathbf{m}_{k+1}.$$
+
+  <p>Here $\mathbf{g}_k = \nabla\ell(\boldsymbol{\theta}_k; \xi_k)$ is the stochastic gradient, $V : \mathbb{R}^{d\times d} \to \mathbb{R}_{\ge 0}^D$ is a linear statistics map (for Adam, $V(\mathbf{M}) = \operatorname{diag}(\mathbf{M})$), and $S : \mathbb{R}_{\ge 0}^D \to \mathbb{S}_{++}^d$ is a smooth positive-definite preconditioner (for Adam, $S(\mathbf{v}) = \operatorname{Diag}(1/(\sqrt{\mathbf{v}} + \epsilon))$ with fixed $\epsilon > 0$ and fixed $\beta_1 \in [0, 1)$).</p>
+
+  <p>To enter the slow-time regime $t = k\eta^2$ cleanly, Li, Wen &amp; Lyu first analyze the <strong>$2$-scheme</strong>, where $1 - \beta_2 = c\eta^2$ ($\alpha = 2$ in the general $\alpha$-scheme $1 - \beta_2 = c_\beta\eta^\alpha$ we will unlock in Section 6). Two crisp geometric ideas make the proof fall out almost effortlessly:</p>
+
+  <ol>
+    <li><strong>Giant-step freezing of $\mathbf{v}_k$.</strong> Across one giant step of $R_{\mathrm{grp}} H = \eta^{-1-\beta}$ iterations ($\beta \in (0, 0.5)$), the second-moment state moves by at most $\|\mathbf{v}_{k_2} - \mathbf{v}_{k_1}\|_2 = \mathcal{O}(\eta^{-1-\beta}\cdot c\eta^2) = \mathcal{O}(\eta^{1-\beta}) = o(1)$. Thus the preconditioner $\mathbf{S}_k = S(\mathbf{v}_k)$ remains effectively <strong>frozen at $\mathbf{S}_0$</strong> across an entire giant step — yet still evolves by $\Theta(1)$ over the full $T\eta^{-2}$ slow horizon according to a deterministic EMA ODE.</li>
+    <li><strong>The reparameterization trick.</strong> A frozen preconditioner $\mathbf{S}_0 \succ 0$ breaks rotational symmetry, replacing gradient flow with the preconditioned flow $\dot{\mathbf{x}} = -\mathbf{S}_0\nabla\mathcal{L}(\mathbf{x})$ and its <span class="hovercard" tabindex="0">oblique projection<span class="hc-card" role="tooltip">On $\Gamma$, $\partial\Phi_{\mathbf{S}}(\boldsymbol{\zeta}) = \lim_{s\to\infty}\exp(-s\mathbf{S}\mathbf{H})$ projects onto $T_{\boldsymbol{\zeta}}\Gamma$ along $\mathbf{S}N_{\boldsymbol{\zeta}}\Gamma$ rather than $N_{\boldsymbol{\zeta}}\Gamma$. It satisfies $\partial\Phi_{\mathbf{S}}\mathbf{u} = \mathbf{u}$ ($\mathbf{u}\in T\Gamma$) and $\partial\Phi_{\mathbf{S}}\mathbf{S}\mathbf{H} = \mathbf{O}$.</span></span> $\Phi_{\mathbf{S}_0}(\mathbf{x}) = \lim_{s\to\infty}\mathbf{x}(s)$. Defining $\mathbf{P} := \mathbf{S}_0^{1/2}$ and changing coordinates to $\mathbf{x}' := \mathbf{P}^{-1}\mathbf{x}$ with $\mathcal{L}'(\mathbf{x}') := \mathcal{L}(\mathbf{P}\mathbf{x}')$ transforms the preconditioned flow straight back into <strong>ordinary gradient flow</strong> $\dot{\mathbf{x}}' = -\nabla\mathcal{L}'(\mathbf{x}')$ with $\Phi'(\mathbf{x}') = \mathbf{P}^{-1}\Phi_{\mathbf{S}_0}(\mathbf{P}\mathbf{x}')$!<sup class="fnref"><a href="#fn-8">8</a></sup> This lets us invoke Gu–Lyu's giant-step moments in $\mathbf{x}'$-space directly and immediately establishes the quantitative weak-approximation rate <strong>$\widetilde{\mathcal{O}}(\eta^{0.25})$</strong>.</li>
+  </ol>
+
+  <p>Inspect every term of the resulting coupled $2$-scheme Slow SDE on $\Gamma \times \mathbb{R}_{\ge 0}^D$ (with $\mathbf{S}_t := S(\mathbf{v}(t))$):</p>
+
+  <div class="eq-dissector" data-eq-id="adam-2scheme-sde">
+    <div class="eq-formula" aria-label="Interactive Adam 2-Scheme Slow SDE">
+      <span class="eq-term is-active" data-term="t1" data-color="pink" tabindex="0"
+        data-term-title="Slow Manifold State $\mathrm{d}\boldsymbol{\zeta}(t)$"
+        data-desc="The projected parameter state $\boldsymbol{\zeta}(t) \in \Gamma$ evolving on the slow clock $t = k\eta^2$ (quantitative weak error $\widetilde{\mathcal{O}}(\eta^{0.25})$ for $C^3$ test functions)."
+        data-tip="The projected parameter state $\boldsymbol{\zeta}(t) \in \Gamma$ evolving on the slow clock $t = k\eta^2$.">$\mathrm{d}\boldsymbol{\zeta}(t) \;=$</span>
+      <span class="eq-term" data-term="t2" data-color="blue" tabindex="0"
+        data-term-title="Oblique Preconditioned Diffusion"
+        data-desc="Projects preconditioned gradient noise $\mathbf{S}_t\sigma\,\mathrm{d}\mathbf{W}_t$ onto $T_{\boldsymbol{\zeta}}\Gamma$ along $\mathbf{S}_t N_{\boldsymbol{\zeta}}\Gamma$. Because $\partial\Phi_{\mathbf{S}_t}\mathbf{S}_t\mathbf{H} = \mathbf{O}$, this entire diffusion term vanishes identically under label noise $\boldsymbol{\Sigma} = \tau\mathbf{H}$."
+        data-tip="Projects preconditioned gradient noise $\mathbf{S}_t\sigma\,\mathrm{d}\mathbf{W}_t$ obliquely onto $T_{\boldsymbol{\zeta}}\Gamma$; vanishes identically under label noise.">$\partial\Phi_{\mathbf{S}_t}(\boldsymbol{\zeta})\,\mathbf{S}_t\sigma(\boldsymbol{\zeta})\,\mathrm{d}\mathbf{W}_t$</span>
+      <span class="eq-op">$+$</span>
+      <span class="eq-term" data-term="t3" data-color="violet" tabindex="0"
+        data-term-title="Adaptive Semi-Gradient Curvature Drift"
+        data-desc="Curvature-induced drift from normal excursions sculpted by $\mathbf{S}_t$. Rewritten via $\widehat{\boldsymbol{\Sigma}}_\diamond(\boldsymbol{\zeta};\mathbf{S}_t)$, it acts as preconditioned semi-gradient descent $-\frac{1}{2}\partial\Phi_{\mathbf{S}_t}\mathbf{S}_t\nabla^3\mathcal{L}[\widehat{\boldsymbol{\Sigma}}_\diamond]$ on $\langle\mathbf{H}(\boldsymbol{\zeta}_1), \widehat{\boldsymbol{\Sigma}}_\diamond(\boldsymbol{\zeta}_2; \mathbf{S}_t)\rangle$."
+        data-tip="Curvature drift from normal excursions sculpted by $\mathbf{S}_t$; acts as preconditioned adaptive semi-gradient descent.">$\dfrac{1}{2}\,\partial^2\Phi_{\mathbf{S}_t}(\boldsymbol{\zeta})\!\left[\mathbf{S}_t\boldsymbol{\Sigma}(\boldsymbol{\zeta})\mathbf{S}_t\right]\mathrm{d}t,$</span>
+      <span class="eq-op" style="margin:0 8px;color:#949CA8;">|</span>
+      <span class="eq-term" data-term="t4" data-color="teal" tabindex="0"
+        data-term-title="Zero-Diffusion Slow EMA ODE"
+        data-desc="The preconditioner state $\mathbf{v}(t)$ lags smoothly behind $V(\boldsymbol{\Sigma}(\boldsymbol{\zeta}(t)))$ at rate $c = (1-\beta_2)/\eta^2$ with ZERO Brownian diffusion, because its giant-step variance $\operatorname{Cov}(\Delta\mathbf{v}) = \mathcal{O}(\eta^{2-\beta}) = o(\eta_e)$ vanishes in the limit."
+        data-tip="Deterministic EMA lag at rate $c$ with zero Brownian diffusion, since $\operatorname{Cov}(\Delta\mathbf{v}) = \mathcal{O}(\eta^{2-\beta}) = o(\eta_e)$.">$\mathrm{d}\mathbf{v}(t) = c\big(V(\boldsymbol{\Sigma}(\boldsymbol{\zeta})) - \mathbf{v}(t)\big)\,\mathrm{d}t$</span>
+    </div>
+    <div class="eq-bar" role="status" aria-live="polite">
+      <b>Slow Manifold State $\mathrm{d}\boldsymbol{\zeta}(t)$</b>: The projected parameter state $\boldsymbol{\zeta}(t) \in \Gamma$ evolving on the slow clock $t = k\eta^2$ (quantitative weak error $\widetilde{\mathcal{O}}(\eta^{0.25})$ for $C^3$ test functions). <em>Hover or tap any colored term above to dissect it.</em>
+    </div>
+  </div>
+
+  <h3 id="adam-label-noise">5.2 The Label-Noise Surprise: $\operatorname{tr}(\operatorname{Diag}(\mathbf{H})^{1/2})$ vs. $\operatorname{tr}(\mathbf{H})$</h3>
+
+  <p>Now specialize to label noise ($\boldsymbol{\Sigma}(\boldsymbol{\zeta}) = \tau\mathbf{H}(\boldsymbol{\zeta})$ on $\Gamma$). Just as in SGD, $\operatorname{Ran}(\boldsymbol{\Sigma}) = N_{\boldsymbol{\zeta}}\Gamma$ kills the diffusion term identically via $\partial\Phi_{\mathbf{S}_t}\mathbf{S}_t\mathbf{H} = \mathbf{O}$, collapsing the Slow SDE to a deterministic coupled ODE:</p>
+
+  $$\dot{\boldsymbol{\zeta}}(t) = -\frac{\tau}{4}\,\partial\Phi_{\mathbf{S}_t}(\boldsymbol{\zeta})\mathbf{S}_t\nabla^3\mathcal{L}(\boldsymbol{\zeta})[\mathbf{S}_t], \qquad \dot{\mathbf{v}}(t) = c\big(V(\tau\mathbf{H}(\boldsymbol{\zeta})) - \mathbf{v}(t)\big).$$
+
+  <p>What happens at a fixed point $(\boldsymbol{\zeta}^*, \mathbf{v}^*)$ of Adam? Equilibrium of the $\mathbf{v}$-ODE forces $\mathbf{v}^* = \tau\operatorname{diag}(\mathbf{H})$ and hence $\mathbf{S}^* = \operatorname{Diag}\!\big(1/(\sqrt{\tau\operatorname{diag}(\mathbf{H})} + \epsilon)\big)$. Contracting the third derivative tensor $\nabla^3\mathcal{L}$ against this diagonal matrix turns each coordinate $j$ into $\frac{\nabla H_{jj}}{\sqrt{\tau H_{jj}} + \epsilon}$ — which is an <strong>exact gradient</strong>!</p>
+
+  <div class="theorem-box">
+    <div class="box-title">Theorem 5.1 — Adam's Label-Noise Sharpness Regularizer (Li, Wen &amp; Lyu, NeurIPS 2025)</div>
+    <p>Under label noise $\boldsymbol{\Sigma}(\boldsymbol{\zeta}) = \tau\mathbf{H}(\boldsymbol{\zeta})$ on $\Gamma$, at equilibrium $\mathbf{S}^* = S(\tau\operatorname{diag}(\mathbf{H}))$ Adam satisfies the exact identity $\nabla^3\mathcal{L}(\boldsymbol{\zeta})[\mathbf{S}^*] = \frac{2}{\sqrt{\tau}}\nabla\mathcal{R}_{\epsilon,\tau}(\boldsymbol{\zeta})$. Consequently, every fixed point $(\boldsymbol{\zeta}^*, \mathbf{v}^*)$ of Adam's $2$-scheme Slow ODE satisfies $\nabla_\Gamma \mathcal{R}_{\epsilon,\tau}(\boldsymbol{\zeta}^*) = \mathbf{0}$, where:</p>
+    $$\mathcal{R}_{\epsilon,\tau}(\boldsymbol{\zeta}) := \operatorname{tr}\!\left(\operatorname{Diag}(\mathbf{H})^{1/2} - \frac{\epsilon}{\sqrt{\tau}}\ln\!\left(\frac{\sqrt{\tau}}{\epsilon}\operatorname{Diag}(\mathbf{H})^{1/2} + \mathbf{I}\right)\right) \;\xrightarrow{\;\epsilon \to 0\;}\; \mathcal{R}_{0,\tau}(\boldsymbol{\zeta}) = \operatorname{tr}\!\big(\operatorname{Diag}(\mathbf{H})^{1/2}\big) = \sum_{j=1}^d \sqrt{H_{jj}}.$$
+  </div>
+
+  <p>Pause to appreciate how fundamentally this differs from SGD. SGD minimizes $\operatorname{tr}(\mathbf{H}) = \sum_{j=1}^d \lambda_j(\mathbf{H})$ — a <strong>rotationally invariant</strong> $\ell_1$-like sum of Hessian eigenvalues. Adam minimizes $\sum_{j=1}^d \sqrt{H_{jj}}$ — a <strong>basis-dependent</strong>, concave $\ell_{0.5}$-like sum of the <em>coordinate-aligned diagonal entries</em> of the Hessian! Even on a 2D tilted ellipse, the two optimizers walk to completely different points on the exact same minimizer manifold:</p>
+
+  <figure class="wide widget-figure" id="fig-ellipse-adam">
+    <div class="fig-head">
+      <span class="fig-kicker">Interactive Demo · Tilted Noisy Ellipse</span>
+      <span class="fig-title">SGD vs. Adam vs. AdamE-$\lambda$: Basis-Dependent Sharpness Selection</span>
+    </div>
+    <div id="widget-ellipse-adam" class="widget-stage">
+      <div class="widget-placeholder">Loading interactive tilted-ellipse simulation…</div>
+    </div>
+    <figcaption>
+      <strong>Live discrete simulation vs. exact regularizer profiles along the minimizer ellipse $\Gamma$.</strong>
+      <span class="c-blue">Blue</span> tracks SGD (settling at the flattest tips that minimize rotationally invariant $\operatorname{tr}(\mathbf{H})$);
+      <span class="c-pink">Pink</span> / <span class="c-teal">Teal</span> tracks AdamE-$\lambda$ (minimizing coordinate-aligned $\operatorname{tr}(\operatorname{Diag}(\mathbf{H})^{1-\lambda})$, with Adam at $\lambda = 0.5$).
+      Sweep the tilt angle $\phi$ to see SGD rotate rigidly with the ellipse while Adam pulls toward the coordinate axes. Computed live in JavaScript from the exact discrete updates of $\mathcal{L}(x,y)$ in Li, Wen &amp; Lyu (2025, Fig. 1).
+    </figcaption>
+  </figure>
+
+  <p>Because the Unified AGM theorem holds for any linear statistics map $V$ and smooth preconditioner $S$, a single calculation catalogs the label-noise implicit bias across the entire modern adaptive optimizer family:</p>
+
+  <div class="tablewrap">
+    <table class="data">
+      <thead>
+        <tr>
+          <th>Optimizer</th>
+          <th>Statistics $V(\mathbf{M})$</th>
+          <th>Preconditioner $S(\mathbf{v})$</th>
+          <th>Label-Noise Regularizer ($\epsilon \to 0$)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>SGD</strong></td>
+          <td>$\mathbf{1}_d$</td>
+          <td>$\mathbf{I}_d$</td>
+          <td>$\operatorname{tr}(\mathbf{H}) = \sum_{j=1}^d H_{jj}$</td>
+        </tr>
+        <tr>
+          <td><strong>Adam</strong></td>
+          <td>$\operatorname{diag}(\mathbf{M})$</td>
+          <td>$\operatorname{Diag}\!\big(1/(\sqrt{\mathbf{v}}+\epsilon)\big)$</td>
+          <td>$\operatorname{tr}\!\big(\operatorname{Diag}(\mathbf{H})^{1/2}\big) = \sum_{j=1}^d \sqrt{H_{jj}}$</td>
+        </tr>
+        <tr>
+          <td><strong>RMSProp</strong></td>
+          <td>$\operatorname{diag}(\mathbf{M})$</td>
+          <td>$\operatorname{Diag}\!\big(1/(\sqrt{\mathbf{v}}+\epsilon)\big)$</td>
+          <td>$\sum_{j=1}^d \sqrt{H_{jj}}$ (identical; $\beta_1 = 0$)</td>
+        </tr>
+        <tr>
+          <td><strong>Adam-mini</strong></td>
+          <td>Block mean $\frac{1}{|B_k|}\sum_{j\in B_k} M_{jj}$</td>
+          <td>$\operatorname{Diag}\!\big(1/(\sqrt{\mathbf{v}}+\epsilon)\big)$</td>
+          <td>$\sum_{k=1}^N \sqrt{|B_k|\cdot\operatorname{tr}(\mathbf{H}_{B_k})}$</td>
+        </tr>
+        <tr>
+          <td><strong>Adalayer</strong></td>
+          <td>Layer mean $\frac{1}{|L_k|}\sum_{j\in L_k} M_{jj}$</td>
+          <td>$\operatorname{Diag}\!\big(1/(\sqrt{\mathbf{v}}+\epsilon)\big)$</td>
+          <td>$\sum_{k=1}^N \sqrt{|L_k|\cdot\operatorname{tr}(\mathbf{H}_{L_k})}$</td>
+        </tr>
+        <tr>
+          <td><strong>AdamE-$\lambda$</strong></td>
+          <td>$\operatorname{diag}(\mathbf{M})$</td>
+          <td>$\operatorname{Diag}\!\big(1/(\mathbf{v}^{\odot\lambda}+\epsilon)\big)$</td>
+          <td>$\sum_{j=1}^d H_{jj}^{1-\lambda}$ ($\lambda \in [0, 1)$)</td>
+        </tr>
+        <tr>
+          <td><strong>Shampoo (EMA)</strong></td>
+          <td>Kronecker $(V_L(\mathbf{M}), V_R(\mathbf{M}))$</td>
+          <td>$\big((\mathbf{V}_R+\epsilon\mathbf{I})^\top\otimes(\mathbf{V}_L+\epsilon\mathbf{I})\big)^{-1/2}$</td>
+          <td><strong class="c-coral">No scalar potential exists!</strong><sup class="fnref"><a href="#fn-9">9</a></sup></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p>Look closely at the bottom row. Unlike diagonal and block-diagonal optimizers, practical EMA Shampoo couples left and right Kronecker factors $\mathbf{V}_L, \mathbf{V}_R$ in a way that violates the <span class="hovercard" tabindex="0">Stokes–Cartan curl condition<span class="hc-card" role="tooltip">A smooth vector field $\mathbf{F}$ is locally a gradient $\nabla \mathcal{R}$ only if its exterior derivative vanishes ($\partial_a F_b = \partial_b F_a$). For EMA Shampoo, even with a diagonal Hessian, $\nabla^3\mathcal{L}[\mathbf{S}^*]$ has nonzero curl.</span></span>: even when $\mathbf{H}$ is diagonal, its label-noise drift $\nabla^3\mathcal{L}[\mathbf{S}^*]$ has nonzero curl, proving that <strong>no scalar regularizer $\mathcal{R}(\boldsymbol{\zeta})$ can describe Shampoo's implicit bias</strong>.</p>
+
+  <h3 id="adam-double-edged">5.3 A Double-Edged Sword: When Basis-Dependent Sharpness Wins vs. Loses</h3>
+
+  <p>Should we celebrate $\sum_{j=1}^d \sqrt{H_{jj}}$ or fear it? Because Adam trades rotational invariance for coordinate-wise concave sparsity, its implicit bias is a genuine <strong>double-edged sword</strong> — helping dramatically when ground-truth structure aligns with parameter coordinates, and hurting cleanly when structure is rotation-invariant:</p>
+
+  <div class="two-col">
+    <div class="intuition-box" style="margin:0;border-left-color:var(--teal);background:var(--teal-wash);">
+      <div class="box-title" style="color:var(--teal-dark);">When Adam Wins — Sparse Diagonal Linear Networks</div>
+      <p>Consider sparse linear regression ($d = 10{,}000$, sparsity $\kappa = 50$) parameterized as $\widehat{\mathbf{w}} = \mathbf{u}^{\odot 2} - \mathbf{v}^{\odot 2}$ under label noise. On $\Gamma$, minimizing $\sum_j H_{jj}^{e_0}$ forces $u_j v_j = 0$ and $\operatorname{diag}(\mathbf{H}) \approx 4\boldsymbol{\theta}^{\odot 2}$, collapsing directly to the $\ell_{e_0}$ quasi-norm $\|\widehat{\mathbf{w}}\|_{e_0}$!</p>
+      <p><strong>Result:</strong> SGD minimizes convex $\|\widehat{\mathbf{w}}\|_1$ (Lasso), reducing test loss gradually as sample count $n_{\mathrm{train}}$ grows. Adam minimizes nonconvex $\|\widehat{\mathbf{w}}\|_{0.5}$, triggering a <strong>razor-sharp recovery transition at $n_{\mathrm{train}} \approx 420$</strong> — and even AdamE with tiny $\lambda = 0.01$ reproduces Adam's sharp transition.</p>
+    </div>
+    <div class="callout-open" style="margin:0;">
+      <div class="box-title">When Adam Loses — Deep Matrix Factorization ($L = 2, 5$)</div>
+      <p>Now fit a low-rank ground-truth matrix $\mathbf{M}^*$ from $n = 100$ linear measurements using an $L$-layer linear network ($L = 2$ or $L = 5$) with label noise. Here the target structure lives in the <em>singular subspaces</em>, not the standard coordinate basis.</p>
+      <p><strong>Result:</strong> SGD minimizes $\operatorname{tr}(\mathbf{H})$, which closely tracks the rotationally invariant <strong>nuclear norm</strong> and recovers $\mathbf{M}^*$ cleanly. Adam drives $\sum_j\sqrt{H_{jj}}$ steeply down while leaving $\operatorname{tr}(\mathbf{H})$ elevated and <strong>non-monotonic</strong> — yielding strictly worse test MSE than SGD despite matching training MSE.</p>
+    </div>
+  </div>
+
+  <details class="proof-fold">
+    <summary>2-Page Core Derivation: Giant-Step Freezing, Reparameterization &amp; Zero Diffusion in $\mathbf{v}$</summary>
+    <div class="fold-body">
+      <p><strong>1. Eliminating $\mathbf{m}_k$ in expectation.</strong> Recentering the Hessian across a short lookback $\bar{k} = k - 2\log_{\beta_1}(\eta)$ splits the momentum EMA into a negligible tail $\mathcal{O}(\eta^2)$ and a short window of gradient changes $\mathcal{O}(\eta^{1.5})$, yielding $\|\mathbb{E}_{\bar{k}}[\hat{\mathbf{m}}_{k+1} - \hat{\mathbf{g}}_{k+1}]\|_2 = \mathcal{O}(\eta^{1.5}\log(1/\eta))$. Combining this with the $2$-scheme freeze error $\|\hat{\mathbf{S}}_k - \hat{\mathbf{S}}_0\| = \mathcal{O}(k\eta^2) = \mathcal{O}(\eta^{1-\beta})$ gives the single-step mean reduction $\mathbb{E}[\hat{\boldsymbol{\theta}}_{k+1}] = \mathbb{E}[\hat{\boldsymbol{\theta}}_k - \eta\hat{\mathbf{S}}_0\hat{\mathbf{g}}_k] + \mathcal{O}(\eta^{2.5-\beta})$.</p>
+      <p><strong>2. Reparameterized giant-step moments for $\boldsymbol{\phi}$.</strong> Set $\mathbf{P} := \hat{\mathbf{S}}_0^{1/2}$ and transform to $\hat{\boldsymbol{\theta}}' := \mathbf{P}^{-1}\hat{\boldsymbol{\theta}}$, where $\mathcal{L}'(\mathbf{x}') = \mathcal{L}(\mathbf{P}\mathbf{x}')$, $\boldsymbol{\Sigma}' = \mathbf{P}\boldsymbol{\Sigma}\mathbf{P}$, and $\Phi'(\mathbf{x}') = \mathbf{P}^{-1}\Phi_{\hat{\mathbf{S}}_0}(\mathbf{P}\mathbf{x}')$. Applying Gu et al.'s giant-step moments ($K=1$ worker, $R_{\mathrm{grp}} = \lfloor \eta^{-\beta}\rfloor$ rounds of $H = \eta^{-1}$ steps, discarding $R_0 = \Theta(\log(1/\eta))$ burn-in rounds) and mapping back by $\mathbf{P}$ gives:</p>
+      $$\mathbb{E}\!\left[\Delta\hat{\boldsymbol{\phi}}^{(R_{\mathrm{grp}})}\right] = \frac{\eta^{1-\beta}}{2}\,\partial^2\Phi_{\hat{\mathbf{S}}_0}(\hat{\boldsymbol{\phi}}^{(0)})\!\left[\hat{\mathbf{S}}_0\boldsymbol{\Sigma}_0\hat{\mathbf{S}}_0\right] + \widetilde{\mathcal{O}}(\eta^{1.5-2\beta}) + \widetilde{\mathcal{O}}(\eta),$$
+      $$\mathbb{E}\!\left[\Delta\hat{\boldsymbol{\phi}}^{(R_{\mathrm{grp}})}\big(\Delta\hat{\boldsymbol{\phi}}^{(R_{\mathrm{grp}})}\big)^\top\right] = \eta^{1-\beta}\,\partial\Phi_{\hat{\mathbf{S}}_0}(\hat{\boldsymbol{\phi}}^{(0)})\,\hat{\mathbf{S}}_0\boldsymbol{\Sigma}_0\hat{\mathbf{S}}_0\,\partial\Phi_{\hat{\mathbf{S}}_0}(\hat{\boldsymbol{\phi}}^{(0)})^\top + \widetilde{\mathcal{O}}(\eta^{1.5-1.5\beta}) + \widetilde{\mathcal{O}}(\eta).$$
+      <p><strong>3. Why $\mathbf{v}(t)$ has zero diffusion.</strong> Across one giant step of $K_{\mathrm{gs}} = \eta^{-1-\beta}$ iterations with $1 - \beta_2 = c\eta^2$, each step shifts $\mathbf{v}$ by $c\eta^2(V(\mathbf{g}_k\mathbf{g}_k^\top) - \mathbf{v}_k)$. Summing expectations produces the $\Theta(\eta_e)$ drift $\mathbb{E}[\Delta\mathbf{v}] = c\eta^{1-\beta}(V(\boldsymbol{\Sigma}_0) - \mathbf{v}_0) + \mathcal{O}(\eta^{1.5-1.5\beta})$. Yet the per-step noise variance is $(c\eta^2)^2 = \mathcal{O}(\eta^4)$, so across $K_{\mathrm{gs}} = \eta^{-1-\beta}$ steps the second moment scales as:</p>
+      $$\mathbb{E}\!\left[\Delta\mathbf{v}\,\Delta\mathbf{v}^\top\right] = \mathcal{O}\!\big(\eta^{-1-\beta}\cdot\eta^4\big) + \mathcal{O}\!\big((\eta^{1-\beta})^2\big) = \mathcal{O}(\eta^{2-\beta}) = o(\eta^{1-\beta}) = o(\eta_e)!$$
+      <p>Dividing by $\eta_e = \eta^{1-\beta}$ sends the diffusion coefficient of $\mathbf{v}$ identically to zero! Telescoping via the backward Kolmogorov PDE for $(\boldsymbol{\zeta}(t), \mathbf{v}(t))$ and balancing $\beta = 0.5 - \beta$ again sets $\beta = 0.25$, yielding the $\widetilde{\mathcal{O}}(\eta^{0.25})$ weak-approximation rate.</p>
+    </div>
+  </details>
+
+  <aside class="outline-box" aria-label="Section 5 editorial outline">
+    <div class="outline-head">Section 5 Outline &amp; Prose Plan</div>
+    <ul>
+      <li><strong>Setup &amp; Unlocks:</strong> Unified AGM update $(V, S)$, $2$-scheme $1-\beta_2 = c\eta^2$, giant-step freezing + $\mathbf{P} = \mathbf{S}_0^{1/2}$ reparameterization.</li>
+      <li><strong>Flagship result:</strong> Interactive $2$-scheme Slow SDE dissector + label-noise collapse to $\sum_j\sqrt{H_{jj}}$, live tilted-ellipse widget, and 7-optimizer AGM catalog (including Shampoo's curl obstruction).</li>
+      <li><strong>Practical moral:</strong> Two-column contrast (diagonal linear nets vs. deep matrix factorization) proving basis-dependent sharpness cuts both ways.</li>
+    </ul>
+  </aside>
+</section>
+
+<!-- ===================== ACT V · SECTION 6 ===================== -->
+<section id="adam-multiscale" class="part">
+  <span class="pk">Act V · Multiscale Manifold Reduction &amp; The α = 1 Phase Transition</span>
+  <h2>6. Breaking the $\alpha = 2$ Barrier: Two Clocks &amp; the $\alpha = 1$ Phase Transition<a class="hanchor" href="#adam-multiscale" aria-label="Link to Section 6">¶</a></h2>
+
+  <p>Wait a second. If you actually open PyTorch and train a neural network with Adam's famous defaults — learning rate $\eta = 10^{-3}$ and second-moment decay $\beta_2 = 0.999$ — what scaling are you running? You are running</p>
+
+  $$1 - \beta_2 = 10^{-3} = \eta^1 \quad (\alpha = 1), \qquad \text{NOT}\quad 1 - \beta_2 = 10^{-6} = \eta^2 \quad (\alpha = 2)!$$
+
+  <p>Even with smaller learning rates like $\eta = 10^{-4}$ and $\beta_2 = 0.999$, $1 - \beta_2$ sits around $\eta^{0.75}$ — well below $\alpha = 2$. Parameterizing the continuum as the <strong>$\alpha$-scheme</strong>, $\lambda_\eta := 1 - \beta_2 = c_\beta\eta^\alpha$, raises an urgent question: does Adam's $\sum_{j=1}^d\sqrt{H_{jj}}$ implicit bias survive once we leave the safe $\alpha = 2$ shore?</p>
+
+  <p><strong>Zhang, Wen, Li &amp; Lyu (2026)</strong> mapped out the entire regime and uncovered a remarkably sharp answer: across the whole intermediate band <strong>$1 < \alpha < 2$</strong>, Adam's sharpness regularizer survives <em>completely intact</em> — and then, precisely at the PyTorch-default boundary <strong>$\alpha = 1$</strong>, a dramatic phase transition triggers and <strong>third-order gradient moments $\mathbb{E}[g_i g_j^2]$</strong> hijack Adam's endpoint! Drag the $\alpha$ slider below to watch the three clocks collide in real time:</p>
+
+  <figure class="wide widget-figure" id="fig-alpha-regime">
+    <div class="fig-head">
+      <span class="fig-kicker">Interactive Phase Diagram · The α-Scheme Continuum</span>
+      <span class="fig-title">Three Competing Clocks, EMA Tracking in $\mathbf{v}$-Space, and the $\alpha = 1$ Phase Transition</span>
+    </div>
+    <div id="widget-alpha-regime" class="widget-stage">
+      <div class="widget-placeholder">Loading interactive α-scheme phase diagram…</div>
+    </div>
+    <figcaption>
+      <strong>Sweep $\alpha \in [1, 2]$ ($1 - \beta_2 = c_\beta\eta^\alpha$) from PyTorch default ($\alpha = 1$) to the $2$-scheme ($\alpha = 2$).</strong>
+      <span class="c-coral">Coral solid</span> plots the jittery local second-moment target $\bar{U}(\boldsymbol{\theta}_k)$;
+      <span class="c-coral">Coral dashed</span> plots the slow manifold trend $U(\boldsymbol{\zeta}_k)$;
+      <span class="c-teal">Teal</span> plots Adam's live EMA filter $\mathbf{v}_k$ with memory timescale $T_{\mathbf{v}} = \mathcal{O}(\eta^{2-\alpha})$;
+      <span class="c-pink">Pink</span> marks the constant-sharpness minimizer manifold $\Gamma$.
+      Notice $\mathbf{v}_k$ lagging behind $U(\boldsymbol{\zeta}_k)$ at $\alpha = 2$, hugging $U(\boldsymbol{\zeta}_k)$ tightly throughout $1 < \alpha < 2$, and chasing raw $\bar{U}(\boldsymbol{\theta}_k)$ jitter at $\alpha = 1$ — activating the third-moment drift $\mathbf{d}_{\epsilon,\tau} \propto \mathbb{E}[g_i g_j^2]$. Live JS simulation modeled on Zhang, Wen, Li &amp; Lyu (2026, Figs. 1–3).
+    </figcaption>
+  </figure>
+
+  <h3 id="two-clock-break">6.1 Why Both Giant-Step Moments and Black-Box Katzenberger Break ($1 < \alpha < 2$)</h3>
+
+  <div class="intuition-box">
+    <div class="box-title">Physical Picture — Three Competing Speeds &amp; The Two-Clock Obstruction</div>
+    <p>On the slow clock $t = k\eta^2$, Adam near $\Gamma$ is a tug-of-war among <strong>three characteristic timescales</strong>:</p>
+    <ul>
+      <li><strong>Normal $\boldsymbol{\theta}$-relaxation:</strong> $T_{\boldsymbol{\theta},\perp} = \mathcal{O}(\eta)$ ($\mathcal{O}(\eta^{-1})$ steps) — snaps $\boldsymbol{\theta}_k$ back to $\Gamma$ and creates fast jitter in the local target $\bar{U}(\boldsymbol{\theta}_k) := V(\boldsymbol{\Sigma}(\boldsymbol{\theta}_k) + \nabla\mathcal{L}(\boldsymbol{\theta}_k)\nabla\mathcal{L}(\boldsymbol{\theta}_k)^\top)$.</li>
+      <li><strong>EMA preconditioner memory:</strong> $T_{\mathbf{v}} = \mathcal{O}(\eta^{2-\alpha})$ ($\mathcal{O}(\eta^{-\alpha})$ steps) — the timescale on which $\mathbf{v}_k$ adapts.</li>
+      <li><strong>Tangential manifold drift:</strong> $T_\parallel = \mathcal{O}(1)$ ($\mathcal{O}(\eta^{-2})$ steps) — the slow drift of $\boldsymbol{\zeta}_k$ and the smoothed target $U(\boldsymbol{\zeta}_k) := V(\boldsymbol{\Sigma}(\boldsymbol{\zeta}_k))$.</li>
+    </ul>
+    <p>When $1 < \alpha < 2$, these three clocks strictly separate ($T_{\boldsymbol{\theta},\perp} \ll T_{\mathbf{v}} \ll T_\parallel$) — and <strong>both</strong> earlier proof engines collapse simultaneously. <strong>Giant-step freezing fails</strong> because $\mathbf{v}_k$ shifts by $\mathcal{O}(\eta^{\alpha-1})$ inside a single round of $H = \eta^{-1}$ steps, approaching $\mathcal{O}(1)$ as $\alpha \downarrow 1$. <strong>Black-box Katzenberger also fails</strong> because the rescaled system $(\boldsymbol{\theta}_\eta, \mathbf{v}_\eta)$ runs on <em>two diverging clocks with a diverging ratio</em>:</p>
+    $$A_\eta(t) = \eta N_\eta(t) \longrightarrow \infty, \qquad B_\eta(t) = c_\beta\eta^\alpha N_\eta(t) \longrightarrow \infty, \qquad \frac{B_\eta(t)}{A_\eta(t)} = c_\beta\eta^{\alpha-1} \longrightarrow 0.$$
+    <p>You can neither freeze $\mathbf{v}_\eta$ (since $B_\eta \to \infty$ forces $\mathbf{v}_\eta$ to relax $\Theta(1)$ onto $U(\boldsymbol{\zeta}_\eta)$) nor merge both equations onto one clock (since $B_\eta/A_\eta \to 0$ kills the $\mathbf{v}$-drift on clock $A_\eta$ while blowing up the $\boldsymbol{\theta}$-drift on clock $B_\eta$).</p>
+  </div>
+
+  <p>To cross the two-clock barrier, Zhang, Wen, Li &amp; Lyu rebuild Katzenberger from the ground up as a <strong>Two-Step Multiscale Manifold Reduction</strong> — peeling off the fastest normal clock $A_\eta$ first via $\Phi_{S(\mathbf{v}_k)}$, and then collapsing the intermediate adaptive clock $B_\eta$ via uniform fast tracking $\mathbf{v}_k \approx U(\boldsymbol{\zeta}_k)$:</p>
+
+  <figure class="wide" id="fig-multiscale-reduction">
+    <svg viewBox="0 0 840 272" width="100%" role="img" aria-label="Two-step multiscale manifold reduction diagram for 1 less than alpha less than 2 versus coupled collapse at alpha equals 1" style="display:block;background:#FFFFFF;border:1px solid #E4E7EC;border-radius:10px;">
+      <defs>
+        <marker id="mr-arr-violet" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#6C58A6"/>
+        </marker>
+        <marker id="mr-arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#2E9E8B"/>
+        </marker>
+        <marker id="mr-arr-coral" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#D6654B"/>
+        </marker>
+      </defs>
+
+      <!-- Header -->
+      <text x="24" y="28" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="700" letter-spacing="0.06em" fill="#5C6470">SCHEMES (1, 2) · TWO-STEP MULTISCALE MANIFOLD REDUCTION (1 &lt; α &lt; 2)</text>
+
+      <!-- Step 0 Box: Full State -->
+      <rect x="22" y="48" width="204" height="106" rx="8" fill="#EEF5FB" stroke="#146CA7" stroke-width="1.6"/>
+      <text x="124" y="74" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="13.5" font-weight="700" fill="#0E507D">(θ_k, v_k)</text>
+      <text x="124" y="95" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="11.5" fill="#2B313B">Full State in ℝ^(d+D)</text>
+      <rect x="44" y="110" width="160" height="26" rx="4" fill="#FFFFFF" stroke="#B9D8EE" stroke-width="1"/>
+      <text x="124" y="127" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#0E507D">T_(θ,⊥) ≪ T_v ≪ T_∥</text>
+
+      <!-- Arrow 1: Phi_{S(v_k)} -->
+      <line x1="230" y1="101" x2="310" y2="101" stroke="#6C58A6" stroke-width="2.2" marker-end="url(#mr-arr-violet)"/>
+      <text x="271" y="76" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11.5" font-weight="700" fill="#54418C">Φ_{S(v_k)}</text>
+      <text x="271" y="92" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="10.5" fill="#5C6470">Peel clock A_η</text>
+      <text x="271" y="121" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="10" fill="#54418C">Cauchy–Schwarz</text>
+      <text x="271" y="135" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="10" fill="#54418C">kills ∂_v Ψ[Δv]</text>
+
+      <!-- Step 1 Box: Projected Pair -->
+      <rect x="318" y="48" width="204" height="106" rx="8" fill="#F4F1FA" stroke="#6C58A6" stroke-width="1.6"/>
+      <text x="420" y="74" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="13.5" font-weight="700" fill="#54418C">(ζ_k, v_k)</text>
+      <text x="420" y="95" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="11.5" fill="#2B313B">Projected Pair in Γ × ℝ₊ᴰ</text>
+      <rect x="336" y="110" width="168" height="26" rx="4" fill="#FFFFFF" stroke="#ECE7F7" stroke-width="1.2"/>
+      <text x="420" y="127" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#54418C">normal jitter averaged</text>
+
+      <!-- Arrow 2: v_k ≈ U(ζ_k) -->
+      <line x1="526" y1="101" x2="606" y2="101" stroke="#2E9E8B" stroke-width="2.2" marker-end="url(#mr-arr-teal)"/>
+      <text x="567" y="76" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11.5" font-weight="700" fill="#1E7566">v_k ≈ U(ζ_k)</text>
+      <text x="567" y="92" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="10.5" fill="#5C6470">Peel clock B_η</text>
+      <text x="567" y="121" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="10" fill="#1E7566">R_η window bound</text>
+      <text x="567" y="135" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9.5" fill="#1E7566">sup‖v−U(ζ)‖→0</text>
+
+      <!-- Step 2 Box: Reduced Manifold -->
+      <rect x="614" y="48" width="204" height="106" rx="8" fill="#FDF2F7" stroke="#D85E90" stroke-width="1.6"/>
+      <text x="716" y="74" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="13.5" font-weight="700" fill="#B54172">(ζ(t), U(ζ(t)))</text>
+      <text x="716" y="95" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="11.5" fill="#2B313B">Autonomous SDE on Γ</text>
+      <rect x="634" y="110" width="164" height="26" rx="4" fill="#FFFFFF" stroke="#F8D7E5" stroke-width="1.2"/>
+      <text x="716" y="127" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#B54172">S_*(ζ) := S(U(ζ))</text>
+
+      <!-- Bottom Contrast Strip: alpha = 1 -->
+      <rect x="22" y="180" width="796" height="72" rx="8" fill="#FDF3F0" stroke="#F4C2B5" stroke-width="1.4"/>
+      <text x="40" y="203" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700" letter-spacing="0.06em" fill="#B34B33">CONTRAST · THE 1-SCHEME (α = 1): SINGLE COUPLED COLLAPSE</text>
+      <text x="40" y="226" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#2B313B">At α = 1, T_(θ,⊥) = T_v = O(η) so clocks A_η and B_η merge into ONE joint fast ODE on M = {(ζ, U(ζ))}.</text>
+      <text x="40" y="243" font-family="JetBrains Mono, monospace" font-size="11" fill="#B34B33">(θ_k, v_k) ── Π = (π, U∘π) ──▶ ζ(t) ∈ Γ  +  same-step bias b_ζ &amp; third-moment drift δ_(ε,ζ) ∝ E[g_i g_j²]</text>
+    </svg>
+    <figcaption>
+      <strong>Two-step multiscale manifold reduction vs. single coupled collapse (Zhang, Wen, Li &amp; Lyu, 2026).</strong>
+      For $1 < \alpha < 2$, clock separation lets us project $\boldsymbol{\theta}_k$ onto $\Gamma$ first (while killing $\partial_{\mathbf{v}}\Psi[\Delta\mathbf{v}]$ via Cauchy–Schwarz) and then eliminate $\mathbf{v}_k \to U(\boldsymbol{\zeta}_k)$. At $\alpha = 1$, both fast clocks collide and must be projected simultaneously via $\Pi$, unlocking the third-order drift.
+    </figcaption>
+  </figure>
+
+  <div class="theorem-box">
+    <div class="box-title">Theorem 6.1 — Autonomous Slow SDE for Schemes $(1,2)$ (Zhang, Wen, Li &amp; Lyu, 2026)</div>
+    <p>Let $1 < \alpha < 2$ ($1 - \beta_2 = c_\beta\eta^\alpha$), with fixed $\beta_1 \in [0, 1)$ and $\epsilon > 0$. After burn-in $K_0 = \lfloor C\eta^{-\alpha}\log(1/\eta)\rfloor$ (long enough for $\mathbf{v}_k$ to catch up to $U(\boldsymbol{\zeta}_k)$), uniform fast tracking $\sup_{0\le k \le K_\eta}\|\mathbf{v}_{K_0+k} - U(\boldsymbol{\zeta}_{K_0+k})\| = o_{\mathbb{P}}(1)$ eliminates $\mathbf{v}$ as an independent dynamical variable. Writing $\mathbf{S}_*(\boldsymbol{\zeta}) := S(U(\boldsymbol{\zeta}))$, the projected iterates converge weakly (uniformly in time) to the <strong>autonomous Slow SDE on $\Gamma$</strong>:</p>
+    $$\mathrm{d}\boldsymbol{\zeta}(t) = \partial\Phi_{\mathbf{S}_*(\boldsymbol{\zeta})}(\boldsymbol{\zeta})\mathbf{S}_*(\boldsymbol{\zeta})\sigma(\boldsymbol{\zeta})\,\mathrm{d}\mathbf{W}_t + \frac{1}{2}\partial^2\Phi_{\mathbf{S}_*(\boldsymbol{\zeta})}(\boldsymbol{\zeta})\!\left[\mathbf{S}_*(\boldsymbol{\zeta})\boldsymbol{\Sigma}(\boldsymbol{\zeta})\mathbf{S}_*(\boldsymbol{\zeta})\right]\mathrm{d}t.$$
+    <p>Under label noise ($\boldsymbol{\Sigma} = \tau\mathbf{H}$), Adam obeys $\dot{\boldsymbol{\zeta}} = -\frac{\sqrt{\tau}}{2}\partial\Phi_{\mathbf{S}_*}\mathbf{S}_*\nabla\mathcal{R}_{\epsilon,\tau}(\boldsymbol{\zeta})$, forcing the <strong>exact same sharpness condition $\nabla_\Gamma \mathcal{R}_{\epsilon,\tau}(\boldsymbol{\zeta}^*) = \mathbf{0}$</strong> as the $2$-scheme!</p>
+  </div>
+
+  <details class="proof-fold">
+    <summary>2-Page Core Derivation: The 5-Stage Multiscale Reduction &amp; The 4-Line Cauchy–Schwarz Miracle</summary>
+    <div class="fold-body">
+      <p>How does one prove Theorem 6.1 when neither giant-step freezing nor black-box Katzenberger applies? Zhang et al.'s five-stage pipeline replaces both:</p>
+      <ol>
+        <li><strong>Stage 1 — Exact momentum corrector.</strong> Define $\widehat{\boldsymbol{\theta}}_k := \boldsymbol{\theta}_k - \eta\frac{\beta_1}{1-\beta_1}S(\mathbf{v}_k)\mathbf{m}_k$ (differing from $\boldsymbol{\theta}_k$ by $\mathcal{O}(\eta)$ a.s.). Its exact recursion removes $\mathbf{m}_k$ from the leading increment:
+        $$\widehat{\boldsymbol{\theta}}_{k+1} - \widehat{\boldsymbol{\theta}}_k = -\eta S(\mathbf{v}_k)\mathbf{g}_k + e_{\eta,k+1}, \qquad e_{\eta,k+1} := -\frac{\eta}{1-\beta_1}\big(S(\mathbf{v}_{k+1}) - S(\mathbf{v}_k)\big)\mathbf{m}_{k+1}.$$
+        For $\alpha > 1$, the total variation $\sum_{k < N_\eta(T)}\|e_{\eta,k+1}\| = \mathcal{O}(\eta^{\alpha-1}) \to 0$ vanishes completely!</li>
+        <li><strong>Stage 2 — Normal &amp; adaptive Lyapunov energy budgets.</strong> Let $\Psi(\boldsymbol{\theta},\mathbf{v}) := \Phi_{S(\mathbf{v})}(\boldsymbol{\theta})$, $\widehat{\boldsymbol{\zeta}}_k := \Psi(\widehat{\boldsymbol{\theta}}_k, \mathbf{v}_k)$, normal residual $\mathbf{r}_k := \widehat{\boldsymbol{\theta}}_k - \widehat{\boldsymbol{\zeta}}_k$, and adaptive tracking error $\mathbf{e}_k := \mathbf{v}_k - U(\widehat{\boldsymbol{\zeta}}_k)$. Summing the one-step descent inequalities over $k < N_\eta(\tau_\eta)$ establishes two global energy budgets:
+        $$\sum_k \eta\|\mathbf{r}_k\|^2 = \mathcal{O}_{\mathbb{P}}(1) \qquad\text{and}\qquad \sum_k \lambda_\eta\|\mathbf{e}_k\|^2 = \mathcal{O}_{\mathbb{P}}(1).$$</li>
+        <li><strong>Stage 3 — The 4-line Cauchy–Schwarz miracle killing $\partial_{\mathbf{v}}\Psi[\Delta\mathbf{v}]$.</strong> Expanding $\Delta\widehat{\boldsymbol{\zeta}}_k = \Psi(\widehat{\boldsymbol{\theta}}_{k+1},\mathbf{v}_{k+1}) - \Psi(\widehat{\boldsymbol{\theta}}_k,\mathbf{v}_k)$ kills $-\eta\partial_{\boldsymbol{\theta}}\Psi\mathbf{S}\nabla\mathcal{L} \equiv \mathbf{0}$ by flow invariance, but leaves a dangerous cross-term $\partial_{\mathbf{v}}\Psi(\widehat{\boldsymbol{\theta}}_k,\mathbf{v}_k)[\Delta\mathbf{v}_{k+1}]$. Four lines crush it to zero:
+          <ul>
+            <li>Because $\Psi(\boldsymbol{\zeta},\mathbf{v}) \equiv \boldsymbol{\zeta}$ identically for all $\boldsymbol{\zeta}\in\Gamma$ and all $\mathbf{v}$, differentiating in $\mathbf{v}$ gives $\partial_{\mathbf{v}}\Psi(\boldsymbol{\zeta},\mathbf{v}) = \mathbf{O}$, hence $\|\partial_{\mathbf{v}}\Psi(\widehat{\boldsymbol{\theta}}_k, \mathbf{v}_k)\| \le C\|\mathbf{r}_k\|$.</li>
+            <li>Meanwhile $\|\mathbb{E}_k[\Delta\mathbf{v}_{k+1}]\| = \lambda_\eta\|\bar{U}(\boldsymbol{\theta}_k) - \mathbf{v}_k\| \le \lambda_\eta(\|\mathbf{e}_k\| + C\|\mathbf{r}_k\| + C\eta)$.</li>
+            <li>Switching clocks on $\mathbf{r}_k$ gives $\sum_k \lambda_\eta\|\mathbf{r}_k\|^2 = \frac{\lambda_\eta}{\eta}\sum_k \eta\|\mathbf{r}_k\|^2 = c_\beta\eta^{\alpha-1}\mathcal{O}_{\mathbb{P}}(1) \to 0$.</li>
+            <li>Applying Cauchy–Schwarz to the cross-product kills it outright:
+            $$\sum_{k=0}^{N_\eta(\tau_\eta)-1}\lambda_\eta\|\mathbf{r}_k\|\|\mathbf{e}_k\| \;\le\; \left(\frac{\lambda_\eta}{\eta}\sum_k \eta\|\mathbf{r}_k\|^2\right)^{\!1/2}\!\left(\sum_k \lambda_\eta\|\mathbf{e}_k\|^2\right)^{\!1/2} = \sqrt{c_\beta\eta^{\alpha-1}}\cdot\mathcal{O}_{\mathbb{P}}(1) \;\longrightarrow\; 0!$$</li>
+          </ul>
+        </li>
+        <li><strong>Stage 4 — Slow-window oscillation bound &amp; fast tracking.</strong> Across an EMA memory window of $R_\eta = \Theta(\lambda_\eta^{-1}\log(1/\eta))$ steps, the elapsed slow time is $\eta^2 R_\eta = \mathcal{O}(\eta^{2-\alpha}\log(1/\eta)) \to 0$ (using $\alpha < 2$). Maximal Azuma–Hoeffding bounds $\sup_{|n-k|\le R_\eta}\|\boldsymbol{\zeta}_n - \boldsymbol{\zeta}_k\| = o_{\mathbb{P}}(1)$, and expanding $\mathbf{v}_n$ via variation of constants proves uniform fast tracking $\sup_n \|\mathbf{v}_n - U(\boldsymbol{\zeta}_n)\| = o_{\mathbb{P}}(1)$.</li>
+        <li><strong>Stage 5 — <span class="hovercard" tabindex="0">Aldous $C$-tightness<span class="hc-card" role="tooltip">Aldous' criterion proves tightness of càdlàg processes in the Skorokhod $J_1$ space $D([0,T],\mathbb{R}^d)$ by bounding increments over random stopping-time windows; paired with vanishing max jump size, every subsequential limit has continuous sample paths ($C$-tightness).</span></span> &amp; martingale problem.</strong> Substituting $\mathbf{v}_\eta \leftarrow U(\widetilde{\boldsymbol{\zeta}}_\eta)$ into the generator, verifying Aldous' tightness criterion with vanishing jumps, and invoking uniqueness of the martingale problem upgrades subsequential convergence to uniform-in-time weak convergence on $[0, T]$.</li>
+      </ol>
+    </div>
+  </details>
+
+  <h3 id="alpha-1-transition">6.2 The Phase Transition at $\alpha = 1$: Third-Order Gradient Moments Enter!</h3>
+
+  <p>Why does the implicit bias jump discontinuously right at the PyTorch-default boundary $\alpha = 1$ ($1 - \beta_2 = c_\beta\eta$)? Look back at the exact same-step correlation term in Stage 1: $-\eta(S(\mathbf{v}_{k+1}) - S(\mathbf{v}_k))\mathbf{m}_{k+1}$. Because the <strong>same</strong> stochastic gradient $\mathbf{g}_k$ enters both $\mathbf{m}_{k+1}$ and $\mathbf{v}_{k+1}$ (through $\mathbf{g}_k^{\odot 2}$), updating the preconditioner correlates with the step direction itself, injecting a systematic bias $\propto \eta(1-\beta_2)\mathbb{E}[g_i g_j^2]$ on every iteration. Summed across the $T\eta^{-2}$ slow horizon, its cumulative drift scales in one line as:</p>
+
+  $$\eta^{-2}\cdot\eta(1 - \beta_2) \;=\; c_\beta\,\eta^{\alpha - 1} \;=\; \begin{cases} o(1) \longrightarrow 0, & \alpha > 1, \\ c_\beta = \Theta(1), & \alpha = 1! \end{cases}$$
+
+  <p>At the exact same instant, $\boldsymbol{\theta}_k$ and $\mathbf{v}_k$ now relax on the <em>identical</em> fast clock $T_{\boldsymbol{\theta},\perp} = T_{\mathbf{v}} = \mathcal{O}(\eta)$, so both must be projected simultaneously via the coupled flow map $\Pi(\boldsymbol{\theta}, \mathbf{v}) = (\pi(\boldsymbol{\theta}, \mathbf{v}), U(\pi(\boldsymbol{\theta}, \mathbf{v})))$ onto the equilibrium manifold $\mathcal{M} = \{(\boldsymbol{\zeta}, U(\boldsymbol{\zeta}))\}$. In the resulting $1$-scheme Slow SDE $\mathrm{d}\boldsymbol{\zeta} = P_{\boldsymbol{\zeta}}(\mathbf{C}_{\boldsymbol{\zeta}}^{1/2}\,\mathrm{d}\mathbf{W}_t + \mathbf{b}_{\boldsymbol{\zeta}}\,\mathrm{d}t)$, both the same-step bias $\mathbf{b}_{\boldsymbol{\zeta}}$ and the $\boldsymbol{\theta}$-$\mathbf{v}$ cross-block of $\frac{1}{2}\partial^2\pi[\mathbf{C}_{\boldsymbol{\zeta}}]$ survive at $\Theta(1)$!</p>
+
+  <p>Specializing to Adam under label noise ($\boldsymbol{\Sigma} = \tau\mathbf{H}$) reveals the exact fixed-point shift — dissect each piece below:<sup class="fnref"><a href="#fn-10">10</a></sup></p>
+
+  <div class="eq-dissector" data-eq-id="adam-1scheme-ode">
+    <div class="eq-formula" aria-label="Interactive Adam 1-Scheme Label-Noise ODE and Fixed-Point Shift">
+      <span class="eq-term" data-term="a1" data-color="blue" tabindex="0"
+        data-term-title="Coupled Oblique Preconditioned Projection"
+        data-desc="Here $\mathbf{J}_{\boldsymbol{\zeta}} := \partial\Phi_{\mathbf{S}_*(\boldsymbol{\zeta})}(\boldsymbol{\zeta})$ projects onto $T_{\boldsymbol{\zeta}}\Gamma$ along $\mathbf{S}_* N_{\boldsymbol{\zeta}}\Gamma$. Because $\ker(\mathbf{J}_{\boldsymbol{\zeta}}\mathbf{S}_*) = N_{\boldsymbol{\zeta}}\Gamma$, a point is a fixed point iff the parenthesized vector is purely normal to $\Gamma$."
+        data-tip="$\mathbf{J}_{\boldsymbol{\zeta}}\mathbf{S}_*$ projects obliquely onto $T_{\boldsymbol{\zeta}}\Gamma$; its kernel is $N_{\boldsymbol{\zeta}}\Gamma$.">$\dot{\boldsymbol{\zeta}}(t) = -\dfrac{\sqrt{\tau}}{2}\,\mathbf{J}_{\boldsymbol{\zeta}}\mathbf{S}_*(\boldsymbol{\zeta})\!\Bigg($</span>
+      <span class="eq-term" data-term="a2" data-color="pink" tabindex="0"
+        data-term-title="Sharpness Regularizer Gradient $\nabla\mathcal{R}_{\epsilon,\tau}$"
+        data-desc="The exact same coordinate-wise sharpness pull ($\sum_j\sqrt{H_{jj}}$ as $\epsilon\to 0$) that completely governed Adam across the entire $\alpha \in (1, 2]$ regime."
+        data-tip="The same $\sum_j\sqrt{H_{jj}}$ sharpness gradient that governed $\alpha \in (1, 2]$.">$\nabla\mathcal{R}_{\epsilon,\tau}(\boldsymbol{\zeta})$</span>
+      <span class="eq-term is-active" data-term="a3" data-color="coral" tabindex="0"
+        data-term-title="Brand-New Third-Order Drift $-\frac{1}{\sqrt{\tau}}\boldsymbol{\delta}_{\epsilon,\boldsymbol{\zeta}}$"
+        data-desc="Active ONLY at $\alpha = 1$! Driven by the third-moment gradient cross-covariance $\mathbf{M}_{\boldsymbol{\zeta}} = \mathbb{E}[\nabla\ell(\mathbf{h}-U)^\top]$ (for Adam, $M_{ij} = \mathbb{E}[g_i g_j^2]$) and spatial variance gradient $\partial\bar{U}(\boldsymbol{\zeta})$ via $(\boldsymbol{\delta}_{\epsilon,\boldsymbol{\zeta}})_i = (\mathbf{Y}_{\boldsymbol{\zeta}})_{ii}/(\sqrt{U_i}(\sqrt{U_i}+\epsilon))$."
+        data-tip="New $\Theta(1)$ drift driven by third moments $\mathbb{E}[g_i g_j^2]$ and spatial variance gradient $\partial\bar{U}$.">$-\;\dfrac{1}{\sqrt{\tau}}\,\boldsymbol{\delta}_{\epsilon,\boldsymbol{\zeta}}$</span>
+      <span class="eq-op">$\Bigg)\;\Longrightarrow\;$</span>
+      <span class="eq-term" data-term="a4" data-color="violet" tabindex="0"
+        data-term-title="Shifted Fixed-Point Law at $\alpha = 1$"
+        data-desc="Adam no longer stops at sharpness minima $\nabla_\Gamma\mathcal{R}_{\epsilon,\tau} = \mathbf{0}$! Loss geometry ($\mathbf{H}$) and noise covariance ($\boldsymbol{\Sigma}$) alone NO LONGER determine Adam's endpoint — third-order noise skewness $\mathbb{E}[g_i g_j^2]$ actively pushes Adam away from flattest points."
+        data-tip="Adam no longer stops at $\nabla_\Gamma\mathcal{R} = 0$; third-order noise moments shift the endpoint.">$\nabla_\Gamma\mathcal{R}_{\epsilon,\tau}(\boldsymbol{\zeta}^*) = \dfrac{1}{\sqrt{\tau}}\operatorname{proj}_{T_{\boldsymbol{\zeta}^*}\Gamma}\boldsymbol{\delta}_{\epsilon,\boldsymbol{\zeta}^*}$</span>
+    </div>
+    <div class="eq-bar" role="status" aria-live="polite">
+      <b>Brand-New Third-Order Drift $-\frac{1}{\sqrt{\tau}}\boldsymbol{\delta}_{\epsilon,\boldsymbol{\zeta}}$</b>: Active ONLY at $\alpha = 1$! Driven by the third-moment gradient cross-covariance $\mathbf{M}_{\boldsymbol{\zeta}} = \mathbb{E}[\nabla\ell(\mathbf{h}-U)^\top]$ (for Adam, $M_{ij} = \mathbb{E}[g_i g_j^2]$) and spatial variance gradient $\partial\bar{U}(\boldsymbol{\zeta})$ via $(\boldsymbol{\delta}_{\epsilon,\boldsymbol{\zeta}})_i = (\mathbf{Y}_{\boldsymbol{\zeta}})_{ii}/(\sqrt{U_i}(\sqrt{U_i}+\epsilon))$.
+    </div>
+  </div>
+
+  <p><strong>Smoking-gun verification: the Constant-Sharpness 3D Tilted Ellipse.</strong> To isolate this phase transition cleanly, Zhang et al. intersect an elliptic cylinder $g_1(\boldsymbol{\theta}) = 0$ and a plane $g_2(\boldsymbol{\theta}) = 0$ in $\mathbb{R}^3$ and multiply both constraints by an explicit positive weight $w(\boldsymbol{\theta}) > 0$ designed so that Adam's sharpness regularizer is <strong>identically constant</strong> everywhere on the ellipse $\Gamma$: $\mathcal{R}_{0,\tau}(\boldsymbol{\zeta}) = \sum_{i=1}^3\sqrt{H_{ii}} \equiv 1$, hence $\nabla_\Gamma\mathcal{R}_{0,\tau} \equiv \mathbf{0}$!<sup class="fnref"><a href="#fn-11">11</a></sup> For every $\alpha \in \{1.25, 1.5, 1.75, 2\}$, Adam halts dead in its tracks the moment it hits $\Gamma$. At <strong>$\alpha = 1$</strong>, Adam refuses to stop — it glides cleanly along $\Gamma$ until locking onto the exact isolated zeros of $\mathbf{d}(\boldsymbol{\zeta}) = \frac{1}{\sqrt{\tau}}\operatorname{proj}_{T_{\boldsymbol{\zeta}}\Gamma}\boldsymbol{\delta}_{\epsilon,\boldsymbol{\zeta}}$.</p>
+
+  <p>What happens if we push $\beta_2$ even faster ($\alpha < 1$)? Zhang et al. prove that high-probability confinement to the $\mathcal{O}_{\mathbb{P}}(\sqrt{\eta\log(1/\eta)})$ tube around $\Gamma$ survives all the way down to the sharp threshold <strong>$\alpha \ge 0.5$</strong> — coming directly from requiring the adaptive step kick's squared error $\lambda_\eta^2 = c_\beta^2\eta^{2\alpha}$ to stay $\mathcal{O}(\eta)$ in the one-step descent bound!<sup class="fnref"><a href="#fn-12">12</a></sup> Finding the Slow SDE inside $0.5 \le \alpha < 1$ remains one of the field's sharpest open problems.</p>
+
+  <aside class="outline-box" aria-label="Section 6 editorial outline">
+    <div class="outline-head">Section 6 Outline &amp; Prose Plan</div>
+    <ul>
+      <li><strong>Motivation:</strong> Ground $\alpha = 1$ immediately in PyTorch defaults ($\eta = 10^{-3}, \beta_2 = 0.999$) and front-load Widget #4 so readers see the 3-clock collision visually before the algebra.</li>
+      <li><strong>Proof innovation:</strong> Diagnose the two-clock obstruction ($A_\eta, B_\eta \to \infty$, $B_\eta/A_\eta \to 0$), illustrate the two-step reduction SVG, and spotlight the 4-line Cauchy–Schwarz miracle inside the fold.</li>
+      <li><strong>Phase transition:</strong> Derive the 1-line $\eta^{\alpha-1}$ scaling trigger, dissect Adam's $\alpha = 1$ third-moment shift $\boldsymbol{\delta}_{\epsilon,\boldsymbol{\zeta}}$, and verify via the constant-sharpness 3D ellipse.</li>
+    </ul>
+  </aside>
+</section>
+
+<!-- ===================== SECTION 7 · SYNTHESIS ===================== -->
+<section id="synthesis" class="part">
+  <span class="pk">Synthesis · Six Papers, One Framework</span>
+  <h2>7. The Unified Six-Paper Cheat Sheet<a class="hanchor" href="#synthesis" aria-label="Link to Section 7">¶</a></h2>
+
+  <p>Stepping back across thirty-five years — from Katzenberger's 1991 probability monograph to 2026 multiscale manifold reduction — every milestone in this lineage is a variation on one physical theme: <strong>fast contraction onto $\Gamma$ bends symmetric normal noise into curvature-driven tangential drift on the $t = k\eta^2$ clock</strong>. The master table below puts all six core papers side by side in our unified notation:</p>
+
+  <figure class="wide" id="table-six-papers">
+    <div class="tablewrap">
+      <table class="data">
+        <thead>
+          <tr>
+            <th>Paper &amp; Year</th>
+            <th>Algorithm &amp; Scaling</th>
+            <th>Core Proof Engine</th>
+            <th>Limiting Slow SDE (on $\Gamma$)</th>
+            <th>Label-Noise Implicit Bias</th>
+            <th>Convergence Rate</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Katzenberger (1991)</strong><br><a href="#ref-1">[1]</a></td>
+            <td>Abstract semimartingale; single diverging clock $A_n \to \infty$</td>
+            <td>Exit stopping times + Lyapunov $h$ + Grönwall + Kurtz–Protter</td>
+            <td>$\mathrm{d}\boldsymbol{\zeta} = \partial\Phi\sigma\,\mathrm{d}\mathbf{W}_t + \frac{1}{2}\partial^2\Phi[\boldsymbol{\Sigma}]\,\mathrm{d}t$</td>
+            <td>Abstract ($\partial^2\Phi$ unexpanded)</td>
+            <td>Qualitative weak conv. (no rate)</td>
+          </tr>
+          <tr>
+            <td><strong>Li, Wang &amp; Arora (ICLR 2022)</strong><br><a href="#ref-5">[5]</a></td>
+            <td>Vanilla SGD; slow clock $t = k\eta^2$</td>
+            <td>Katzenberger + compact exhaustion (Thm B.7) + flow-invariance $\partial^2\Phi$ algebra</td>
+            <td>$\mathrm{d}\boldsymbol{\zeta} = \boldsymbol{\Sigma}_\parallel^{1/2}\mathrm{d}\mathbf{W}_t - \frac{1}{2}\mathbf{H}^\dagger\nabla^3\mathcal{L}[\boldsymbol{\Sigma}_\parallel]\mathrm{d}t - \frac{1}{2}\mathbf{P}_\Gamma\nabla^3\mathcal{L}[\mathcal{L}_{\mathbf{H}}^{-1}(\boldsymbol{\Sigma}_\perp)+2\mathbf{H}^\dagger\boldsymbol{\Sigma}_{\perp,\parallel}]\mathrm{d}t$</td>
+            <td>$-\frac{\tau}{4}\nabla_\Gamma\operatorname{tr}(\mathbf{H})$<br>*(isotropic: $-\frac{1}{4}\nabla_\Gamma\ln|\mathbf{H}|_+$)*</td>
+            <td>Qualitative weak conv. (no rate)</td>
+          </tr>
+          <tr>
+            <td><strong>Gu, Lyu, Huang &amp; Arora (ICLR 2023)</strong><br><a href="#ref-6">[6]</a></td>
+            <td>Local SGD ($K$ workers, batch $B$, $H = \alpha_{\mathrm{loc}}/\eta$); $t = sH\eta^2$</td>
+            <td>Elementary giant-step ($\eta_e = \eta^{1-\beta}$) moment recursions + backward Kolmogorov PDE</td>
+            <td>$\mathrm{d}\boldsymbol{\zeta} = P_{\boldsymbol{\zeta}}\!\big(\frac{1}{\sqrt{B}}\boldsymbol{\Sigma}_\parallel^{1/2}\mathrm{d}\mathbf{W}_t - \frac{1}{2B}\nabla^3\mathcal{L}[\widehat{\boldsymbol{\Sigma}}_\Diamond + (K-1)\widehat{\boldsymbol{\Psi}}]\mathrm{d}t\big)$</td>
+            <td>$-\frac{\tau}{4B}\nabla_\Gamma\!\big[\operatorname{tr}(\mathbf{H}) + \frac{K-1}{2\alpha_{\mathrm{loc}}}\operatorname{tr}(F(2\alpha_{\mathrm{loc}}\mathbf{H}))\big]$ (up to $K\times$ boost)</td>
+            <td><strong>$\widetilde{\mathcal{O}}(\eta^{0.25})$</strong> weak error ($C^3$ test fn)</td>
+          </tr>
+          <tr>
+            <td><strong>Wang, Malladi, Wang, Lyu &amp; Li (ICLR 2024)</strong><br><a href="#ref-7">[7]</a></td>
+            <td>SGDM ($\eta_k = \eta\lambda_t$, $1-\beta_k = \gamma_t\eta^\alpha$, $\alpha\in(0,1)$); $t = k\eta^2$</td>
+            <td>Coupled cutoff + Itô integration by parts + fast OU averaging + Kurtz–Protter</td>
+            <td>$\mathrm{d}\boldsymbol{\zeta} = \lambda_t\mathbf{P}_\Gamma\sigma\,\mathrm{d}\mathbf{W}_t + \frac{\lambda_t^2}{2}\partial^2\Phi[\boldsymbol{\Sigma}]\,\mathrm{d}t$ *(identical to SGD)*</td>
+            <td>$-\frac{\tau\lambda_t^2}{4}\nabla_\Gamma\operatorname{tr}(\mathbf{H})$ *(exact $\beta$-cancellation)*</td>
+            <td>Qualitative weak conv. ($O(\eta^{-1})$: $\mathcal{O}(\eta^{(1-\alpha)/2})$)</td>
+          </tr>
+          <tr>
+            <td><strong>Li, Wen &amp; Lyu (NeurIPS 2025)</strong><br><a href="#ref-8">[8]</a></td>
+            <td>Unified AGM / Adam in <strong>$2$-scheme</strong> ($1-\beta_2 = c\eta^2$, $\beta_1,\epsilon$ fixed); $t = k\eta^2$</td>
+            <td>Giant-step freezing ($\mathbf{S}_k\approx\mathbf{S}_0$) + reparameterization $\mathbf{x}' = \mathbf{S}_0^{-1/2}\mathbf{x}$ + backward PDE</td>
+            <td>$\mathrm{d}\boldsymbol{\zeta} = \partial\Phi_{\mathbf{S}_t}\mathbf{S}_t\sigma\,\mathrm{d}\mathbf{W}_t + \frac{1}{2}\partial^2\Phi_{\mathbf{S}_t}[\mathbf{S}_t\boldsymbol{\Sigma}\mathbf{S}_t]\mathrm{d}t$, $\;\dot{\mathbf{v}} = c(V(\boldsymbol{\Sigma}) - \mathbf{v})$</td>
+            <td>$\nabla_\Gamma\mathcal{R}_{\epsilon,\tau} = \mathbf{0}$; as $\epsilon\to 0$: $\min\sum_j\sqrt{H_{jj}}$ *(Shampoo: no potential)*</td>
+            <td><strong>$\widetilde{\mathcal{O}}(\eta^{0.25})$</strong> weak error ($C^3$ test fn)</td>
+          </tr>
+          <tr>
+            <td><strong>Zhang, Wen, Li &amp; Lyu (2026)</strong><br><a href="#ref-9">[9]</a></td>
+            <td>Unified AGM / Adam in <strong>$\alpha$-scheme</strong> ($1-\beta_2 = c_\beta\eta^\alpha$: conv. $\alpha \ge 0.5$, SDE $1 \le \alpha < 2$)</td>
+            <td>Multiscale manifold reduction (exact momentum corrector, 2-clock Lyapunov + CS, Aldous $C$-tightness)</td>
+            <td>$1<\alpha<2$: autonomous $\mathbf{S}_* = S(U(\boldsymbol{\zeta}))$;<br>$\alpha=1$: coupled $\Pi$ + same-step bias $\mathbf{b}_{\boldsymbol{\zeta}}$ &amp; joint cov. $\mathbf{C}_{\boldsymbol{\zeta}}$</td>
+            <td>$1<\alpha<2$: same $\nabla_\Gamma\mathcal{R}_{\epsilon,\tau}=\mathbf{0}$;<br>$\alpha=1$: <strong>shifted</strong> $\nabla_\Gamma\mathcal{R}_{\epsilon,\tau} = \frac{1}{\sqrt{\tau}}\operatorname{proj}_{T\Gamma}\boldsymbol{\delta}_{\epsilon,\boldsymbol{\zeta}}$ ($\propto\mathbb{E}[g_i g_j^2]$)</td>
+            <td>Uniform-in-time weak conv. (no rate; tube $\mathcal{O}_{\mathbb{P}}(\sqrt{\eta\log(1/\eta)})$)</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <figcaption>
+      <strong>Unified reference table across all six foundational Slow SDE papers.</strong>
+      All prefactors reflect the verified exact derivations in this tutorial (including the $-\frac{1}{4}$ isotropic-noise prefactor and the normalized clean $2$-scheme SDE without extraneous left $\mathbf{S}$).
+    </figcaption>
+  </figure>
+</section>
+
+<!-- ===================== SECTION 8 · LIMITS & OPEN QUESTIONS ===================== -->
+<section id="limits" class="part">
+  <span class="pk">Boundaries &amp; Frontiers</span>
+  <h2>8. Where Slow SDE Theory Breaks — and Four Open Questions<a class="hanchor" href="#limits" aria-label="Link to Section 8">¶</a></h2>
+
+  <h3 id="boundary-conditions">8.1 Honest Boundary Conditions: Where the Theory Breaks</h3>
+
+  <p>Every sharp asymptotic theory earns its exact formulas by carving out a clean regime. Knowing precisely where Slow SDE predictions stop matching real neural-network training is just as important as knowing where they hold:</p>
+
+  <ul>
+    <li><strong>Finite learning rates and the Edge of Stability ($\eta\lambda_{\max} \approx 2$).</strong> All six papers take $\eta \to 0$ first, ensuring $\eta\lambda_{\max}(\mathbf{H}) \ll 2$ so normal coordinates contract monotonically like a damped Ornstein–Uhlenbeck process. Practical training often runs right at the Edge of Stability ($\eta\lambda_{\max} \approx 2$), where deterministic period-2 oscillations along the sharpest eigenvector — rather than small-$\eta$ stochastic fluctuations — dominate self-stabilization.</li>
+    <li><strong>Non-smooth and varying-rank minimizer manifolds.</strong> Every flow projection ($\Phi$, $\Phi_{\mathbf{S}}$, $\Pi$) assumes $\Gamma$ is a smooth submanifold of <em>constant</em> Hessian rank $r = \operatorname{rank}(\mathbf{H})$. ReLU networks introduce piecewise-smooth kinks, and even smooth deep linear networks form algebraic varieties whose Hessian rank drops sharply at low-rank strata and saddle intersections, causing $\mathbf{H}^\dagger$ to blow up and $\Phi$ to lose $C^2$ smoothness.</li>
+    <li><strong>Fixed stabilizer $\epsilon > 0$ versus practical $\epsilon = 10^{-8}$.</strong> Both Adam Slow SDE papers fix $\epsilon = \Theta(1)$ while taking $\eta \to 0$ so $S(\mathbf{v})$ stays uniformly Lipschitz and bounded, taking $\epsilon \to 0$ only <em>after</em> passing to the limiting ODE. In real training where $\epsilon = 10^{-8} \ll \eta$, coordinates near zero gradient encounter near-singular preconditioning ($\mathbf{S} \sim 1/\sqrt{\mathbf{v}}$) and sign-GD-like discontinuities outside smooth-preconditioner theory.</li>
+    <li><strong>Non-conservative noise and curl obstructions.</strong> The clean regularizer picture ($\operatorname{tr}(\mathbf{H})$ for SGD, $\sum_j\sqrt{H_{jj}}$ for Adam) relies on label noise $\boldsymbol{\Sigma} = \tau\mathbf{H}$ and an integrable drift. Under general minibatch noise — or even under label noise for Kronecker-preconditioned optimizers like EMA Shampoo — the tangential drift vector field can carry nonzero curl (like Li et al.'s $k$-phase motor), driving perpetual circulation along $\Gamma$ rather than descent on any scalar potential.</li>
+    <li><strong>Modern LLM pretraining: non-zero loss floors, weight decay, and river-valley dynamics.</strong> Frontier language models trained on vast corpora rarely interpolate to zero training loss, and decoupled weight decay (AdamW) continuously pulls weights inward along flat directions. Rather than a flat zero-loss manifold $\Gamma$, pretraining resembles descending a narrow, slightly tilted <em>river valley</em> where curvature drift competes directly with a non-zero tangential loss slope, weight decay, and learning-rate cooldown schedules.</li>
+  </ul>
+
+  <h3 id="open-questions">8.2 Four Open Questions</h3>
+
+  <div class="callout-open">
+    <div class="box-title">Open Question #1 — What Is the Slow SDE for $0.5 \le \alpha < 1$?</div>
+    <p>Zhang, Wen, Li &amp; Lyu (2026) prove that Adam still localizes into an $\mathcal{O}_{\mathbb{P}}(\sqrt{\eta\log(1/\eta)})$ tube around $\Gamma$ all the way down to $\alpha = 0.5$ ($\lambda_\eta^2 = \mathcal{O}(\eta)$), yet the limiting Slow SDE inside $0.5 \le \alpha < 1$ remains completely open. Here the timescale hierarchy inverts ($T_{\mathbf{v}} \ll T_{\boldsymbol{\theta},\perp} \ll T_\parallel$): $\mathbf{v}_k$ fluctuates <em>faster</em> than $\boldsymbol{\theta}_k$ relaxes to $\Gamma$, entering a coupled fast-averaging regime where instantaneous squared-gradient spikes reshape normal contraction itself. Does a finite Slow SDE even exist below $\alpha = 1$, or does the third-moment drift diverge as $\alpha$ drops below $1$?</p>
+  </div>
+
+  <div class="callout-open">
+    <div class="box-title">Open Question #2 — Joint $(\eta, \epsilon) \to (0, 0)$ Scaling &amp; Small-Gradient Singularities</div>
+    <p>In real training, $\epsilon = 10^{-8}$ is orders of magnitude smaller than $\eta = 10^{-3}$, so $\epsilon$ and $\eta$ vanish jointly ($\epsilon = \eta^p$) rather than sequentially. Precisely at sparse solutions where $H_{jj} \to 0$ — the boundary where Adam's $\ell_{0.5}$ bias actually locks in coordinate sparsity — the preconditioner $1/(\sqrt{v_j}+\epsilon)$ and regularizer gradient $\nabla\sqrt{H_{jj}} = \frac{\nabla H_{jj}}{2\sqrt{H_{jj}}}$ become singular. Deriving a rigorous Slow SDE (or reflected/singular manifold diffusion at $\partial\Gamma_+$) under joint $(\eta, \epsilon) \to (0, 0)$ scaling is an inviting theoretical challenge.</p>
+  </div>
+
+  <div class="callout-open">
+    <div class="box-title">Open Question #3 — Non-Zero-Loss River Valleys, LR Schedules &amp; Weight Decay in Pretraining</div>
+    <p>Modern LLM pretraining never sits on an exact zero-loss manifold $\Gamma$: it rides down a mildly sloped canyon ("river valley") with non-zero tangential gradient $\nabla_\parallel\mathcal{L} = \mathcal{O}(\eta)$, decoupled AdamW weight decay, and rapid learning-rate cooldown phases (cosine or WSD schedules). Extending multiscale manifold reduction from a flat zero-loss manifold to a slowly descending river valley with weight-decay equilibrium and time-varying $\eta_k$ would connect Slow SDE theory directly to empirical LLM scaling laws and checkpoint dynamics.</p>
+  </div>
+
+  <div class="callout-open">
+    <div class="box-title">Open Question #4 — Matrix-Preconditioned Optimizers: Shampoo, Muon &amp; Beyond</div>
+    <p>Next-generation pretraining increasingly moves beyond diagonal preconditioning toward structured matrix and spectral updates — Shampoo, SOAP, and Muon (which orthogonalizes momentum matrices via Newton–Schulz iterations toward their polar factor $\mathbf{U}\mathbf{V}^\top$). We saw in Section 5 that even smooth EMA Shampoo lacks a scalar label-noise regularizer due to a curl obstruction. What is the Slow SDE of spectral-normalized optimizers like Muon near a minimizer manifold, and does matrix orthogonalization recover a rotationally invariant spectral bias (such as nuclear or spectral norm) that coordinate-wise Adam gave up?</p>
+  </div>
+</section>
+
+<!-- ===================== BACKMATTER: FOOTNOTES ===================== -->
+<section class="footnotes" aria-label="Footnotes">
+  <h2 class="sr-only">Footnotes</h2>
+  <ol>
+    <li id="fn-1"><b>1.</b><span><strong>Oblique vs. orthogonal $\partial\Phi_F$:</strong> For a general vector field $F$, $\partial\Phi_F(\boldsymbol{\zeta})$ projects onto $T_{\boldsymbol{\zeta}}\Gamma = \ker(\partial F(\boldsymbol{\zeta}))$ along the invariant normal subspace $\operatorname{im}(\partial F(\boldsymbol{\zeta}))$. Only when $\partial F(\boldsymbol{\zeta})$ is symmetric (such as gradient flow $F = -\nabla\mathcal{L}$) are these two subspaces orthogonal; for preconditioned gradient flow $F = -\mathbf{S}\nabla\mathcal{L}$ (Adam, <a href="#adam-2scheme">&sect;5</a>), $\partial\Phi_{\mathbf{S}}(\boldsymbol{\zeta})$ is genuinely <em>oblique</em>, projecting along $\mathbf{S}N_{\boldsymbol{\zeta}}\Gamma$.</span></li>
+<li id="fn-2"><b>2.</b><span><strong>Pure-jump Katzenberger (Theorem 7.3):</strong> When the clock takes fixed unit jumps $A_n(t) = \lfloor nt\rfloor$, Katzenberger&rsquo;s Theorem 7.3 yields the exact same limiting Slow SDE, provided $\Phi_F$ is defined via the <em>discrete</em> recursion $\boldsymbol{\varphi}(\mathbf{x}, k+1) = \boldsymbol{\varphi}(\mathbf{x}, k) + F(\boldsymbol{\varphi}(\mathbf{x}, k))$ and every transverse eigenvalue of $\partial F$ lies inside the shifted open unit disk $|\lambda + 1| &lt; 1$.</span></li>
+<li id="fn-3"><b>3.</b><span><strong>Compact exhaustion (Li, Wang &amp; Arora 2022, Theorem B.7):</strong> Katzenberger&rsquo;s Theorem 6.3 only guarantees relative compactness of <em>stopped</em> processes $(\mathbf{Y}_n^{\mu_n(K)}, \mu_n(K))$ and would normally require proving exit-time convergence $\mu_n(K) \Rightarrow \mu$. Li et al. bypass exit-time convergence completely via a compact exhaustion $K_1 \subset \mathring{K}_2 \subset \cdots \uparrow U$ and the $\delta$-Prohorov metric: whenever the limiting Slow SDE has a unique global solution staying in $U$ a.s., global weak convergence holds on $[0, T]$.</span></li>
+<li id="fn-4"><b>4.</b><span><strong>The $k$-Phase Motor (non-conservative normal drift):</strong> Normal regularization need not minimize any scalar potential. Li, Wang &amp; Arora (2022, Appendix C.4) construct the <em>$k$-Phase Motor</em> in $\mathbb{R}^{k+2}$ ($k \ge 3$) with circular minimizer manifold $\Gamma = S^1 \times \{0\}^k$: carefully structured pure normal noise produces perpetual constant-speed rotation around $S^1$ at angular velocity $k/2$, proving the Slow SDE drift can have nonzero curl. (Shampoo exhibits a similar nonzero curl in <a href="#adam-2scheme">&sect;5</a>.)</span></li>
+<li id="fn-5"><b>5.</b><span><strong>Verified $-\frac{1}{4}$ isotropic-noise prefactor:</strong> Corollary 5.1 of Li, Wang &amp; Arora (2022) prints $-\frac{1}{2}\nabla_\Gamma\ln|\mathbf{H}|_+$ for isotropic noise $\boldsymbol{\Sigma} \equiv \mathbf{I}_d$. However, $\mathcal{L}_{\mathbf{H}}(\frac{1}{2}\mathbf{H}^\dagger) = \frac{1}{2}(\mathbf{H}\mathbf{H}^\dagger + \mathbf{H}^\dagger\mathbf{H}) = \mathbf{H}\mathbf{H}^\dagger = \boldsymbol{\Sigma}_\perp$, so $\mathcal{L}_{\mathbf{H}}^{-1}(\boldsymbol{\Sigma}_\perp) = \frac{1}{2}\mathbf{H}^\dagger$ (not $\mathbf{H}^\dagger$). Substituting into Theorem 4.6 yields $-\frac{1}{4}\nabla_\Gamma\ln|\mathbf{H}|_+$, matching our exact 2D valley calculation $L(x,y)=\frac{1}{2}a(x)y^2$ ($\dot{x} = -\frac{a'(x)}{4a(x)} = -\frac{1}{4}\frac{\mathrm{d}}{\mathrm{d}x}\ln a(x)$).</span></li>
+<li id="fn-6"><b>6.</b><span><strong>Exact PyTorch vs. normalized EMA momentum equivalence:</strong> PyTorch&rsquo;s <code>SGD(lr=&gamma;, momentum=&beta;, dampening=0)</code> runs $\bar{\mathbf{m}}_{k+1} = \beta\bar{\mathbf{m}}_k + \mathbf{g}_k$, $\boldsymbol{\theta}_{k+1} = \boldsymbol{\theta}_k - \gamma\bar{\mathbf{m}}_{k+1}$. Rescaling $\mathbf{m}_k := (1-\beta)\bar{\mathbf{m}}_k$ yields exact iterate-by-iterate equivalence to normalized EMA momentum with effective learning rate $\eta = \gamma/(1-\beta)$ (Wang et al., 2024, Lemma A.2). Hence &ldquo;SGDM($\eta,\beta$) matches SGD($\eta$)&rdquo; translates in PyTorch to <code>SGD(lr=&gamma;, momentum=&beta;)</code> matching vanilla <code>SGD(lr=&gamma;/(1-&beta;))</code>.</span></li>
+    <li id="fn-7"><b>7.</b><span><strong>Optimal giant-step exponent $\beta = 0.25$:</strong> Discarding $R_0 = \Theta(\alpha_{\mathrm{loc}}^{-1}\log(1/\eta))$ mixing rounds per giant step incurs $\widetilde{\mathcal{O}}(\eta)$ burn-in bias per giant step, while freezing the basepoint over $\eta_e = \eta^{1-\beta}$ incurs $\widetilde{\mathcal{O}}(\eta^{1.5-2\beta})$ Taylor error. Summing over $T/\eta_e = \Theta(\eta^{\beta-1})$ giant steps yields total weak error $\widetilde{\mathcal{O}}(\eta^\beta) + \widetilde{\mathcal{O}}(\eta^{0.5-\beta})$, minimized at $\beta = 0.5 - \beta \implies \beta = 0.25$ with rate $\widetilde{\mathcal{O}}(\eta^{0.25})$.</span></li>
+    <li id="fn-8"><b>8.</b><span><strong>Exact chain-rule normalization in the $2$-scheme Slow SDE:</strong> Differentiating $\Phi'(\mathbf{x}') = \mathbf{P}^{-1}\Phi_{\mathbf{S}_0}(\mathbf{P}\mathbf{x}')$ ($\mathbf{P} = \mathbf{S}_0^{1/2}$) yields $\partial\Phi' = \mathbf{P}^{-1}\partial\Phi_{\mathbf{S}_0}\mathbf{P}$ and $\partial^2\Phi_{\mathbf{S}_0}[\mathbf{S}_0\mathbf{H}\mathbf{S}_0] = -\frac{1}{2}\partial\Phi_{\mathbf{S}_0}\mathbf{S}_0\nabla^3\mathcal{L}[\mathbf{S}_0]$ (matching Li, Wen &amp; Lyu, 2025, App. E.4.1 and Zhang, Wen, Li &amp; Lyu, 2026, Def. 4.7 &amp; Lemma F.3). This removes an extraneous leftmost $\mathbf{S}_0$ factor and factor-of-$2$ slip in Paper 1's printed Eqs. (2)–(3), while leaving the fixed-point condition $\nabla_\Gamma\mathcal{R}_{\epsilon,\tau} = \mathbf{0}$ completely unchanged.</span></li>
+    <li id="fn-9"><b>9.</b><span><strong>Shampoo's curl obstruction:</strong> In Li, Wen &amp; Lyu (2025, App. H.4), computing the mixed partial derivatives of the effective label-noise vector field $\nabla^3\mathcal{L}[\mathbf{S}^*]$ for practical EMA Shampoo on a $2\times 2$ matrix model with diagonal Hessian shows $\partial_a F_b \neq \partial_b F_a$, violating Stokes–Cartan integrability ($\mathrm{d}\omega = 0$) and ruling out any scalar potential regularizer.</span></li>
+    <li id="fn-10"><b>10.</b><span><strong>Exact matrix equation for $\mathbf{Y}_{\boldsymbol{\zeta}}$ at $\alpha = 1$:</strong> In Zhang, Wen, Li &amp; Lyu (2026, Eq. (128)), $\mathbf{Y}_{\boldsymbol{\zeta}} \in \mathbb{R}^{d\times D}$ is the unique solution to $(\mathbf{H}_{\boldsymbol{\zeta}}\mathbf{S}_*(\boldsymbol{\zeta}) + c_\beta\mathbf{I}_d)\mathbf{Y}_{\boldsymbol{\zeta}} = c_\beta^2\mathbf{M}_{\boldsymbol{\zeta}} + \frac{\tau c_\beta}{2}\mathbf{H}_{\boldsymbol{\zeta}}\mathbf{S}_*(\boldsymbol{\zeta})\partial\bar{U}(\boldsymbol{\zeta})^\top$. Remarkably, $\mathbf{Y}_{\boldsymbol{\zeta}} = c_\beta\mathbf{M}_{\boldsymbol{\zeta}} + \mathbf{H}_{\boldsymbol{\zeta}}\mathbf{Q}_{\theta v}$ unifies <em>both</em> the same-step bias $\partial\pi\mathbf{b}_{\boldsymbol{\zeta}}$ and the coupled Lyapunov cross-covariance block $\mathbf{Q}_{\theta v}$ from $\mathbf{A}\mathbf{Q} + \mathbf{Q}\mathbf{A}^\top = -\mathbf{C}_{\boldsymbol{\zeta}}$.</span></li>
+    <li id="fn-11"><b>11.</b><span><strong>Constant-sharpness 3D ellipse weight formula:</strong> For $\mathcal{L}_w(\boldsymbol{\theta}) = \frac{1}{2}[(w(\boldsymbol{\theta})g_1(\boldsymbol{\theta}))^2 + (w(\boldsymbol{\theta})g_2(\boldsymbol{\theta}))^2]$, vanishing $g_1 = g_2 = 0$ on $\Gamma$ kills all derivatives of $w$ inside $\mathbf{H}$, leaving $H_{ii} = w^2[(\partial_i g_1)^2 + (\partial_i g_2)^2]$. Choosing $w(\boldsymbol{\theta}) := \big(\sum_{i=1}^3 \sqrt{(\partial_i g_1(\boldsymbol{\theta}))^2 + (\partial_i g_2(\boldsymbol{\theta}))^2}\big)^{-1}$ locks $\mathcal{R}_{0,\tau}(\boldsymbol{\zeta}) = \sum_{i=1}^3\sqrt{H_{ii}} \equiv 1$ identically everywhere on $\Gamma$.</span></li>
+    <li id="fn-12"><b>12.</b><span><strong>Origin of the $\alpha \ge 0.5$ convergence threshold:</strong> In the one-step descent bound for the momentum-corrected excess loss $F(\widehat{\boldsymbol{\theta}}_k) = \mathcal{L}(\widehat{\boldsymbol{\theta}}_k) - \mathcal{L}^*$ (Zhang, Wen, Li &amp; Lyu, 2026, Lemma C.2), Young's inequality gives $\langle\nabla F, e_{\eta,k+1}\rangle \le \frac{c}{2}\eta F + C'\eta\lambda_\eta^2$ since $\|e_{\eta,k+1}\| = \mathcal{O}(\eta\lambda_\eta)$. Keeping the resulting excess-loss floor $\mathcal{O}(\lambda_\eta^2 + \eta)$ at $\mathcal{O}(\eta)$ requires $\lambda_\eta^2 = \mathcal{O}(\eta) \iff \eta^{2\alpha} = \mathcal{O}(\eta) \iff \alpha \ge 0.5$.</span></li>
+  </ol>
+</section>
+
+<!-- ===================== BACKMATTER: REFERENCES ===================== -->
+<section id="refs" class="refs">
+  <h2>References<a class="hanchor" href="#refs" aria-label="Link to References">¶</a></h2>
+  <ol>
+    <li id="ref-1"><strong>[1]</strong> G. S. Katzenberger. <em>Solutions of a Stochastic Differential Equation Forced Onto a Manifold by a Large Drift</em>. The Annals of Probability, 19(4):1587–1628, 1991. <a href="https://doi.org/10.1214/aop/1176990225" target="_blank" rel="noopener">DOI: 10.1214/aop/1176990225</a></li>
+    <li id="ref-2"><strong>[2]</strong> T. G. Kurtz and P. Protter. <em>Weak Limit Theorems for Stochastic Integrals and Stochastic Differential Equations</em>. The Annals of Probability, 19(3):1035–1070, 1991. <a href="https://doi.org/10.1214/aop/1176990334" target="_blank" rel="noopener">DOI: 10.1214/aop/1176990334</a></li>
+    <li id="ref-3"><strong>[3]</strong> G. Blanc, N. Gupta, G. Valiant, and P. Valiant. <em>Implicit Regularization for Deep Neural Networks Driven by an Ornstein-Uhlenbeck Like Process</em>. Conference on Learning Theory (COLT), 2020. <a href="https://arxiv.org/abs/1904.09080" target="_blank" rel="noopener">arXiv:1904.09080</a></li>
+    <li id="ref-4"><strong>[4]</strong> A. Damian, T. Ma, and J. D. Lee. <em>Label Noise SGD Provably Prefers Flat Global Minimizers</em>. Advances in Neural Information Processing Systems (NeurIPS), 2021. <a href="https://arxiv.org/abs/2106.06530" target="_blank" rel="noopener">arXiv:2106.06530</a></li>
+    <li id="ref-5"><strong>[5]</strong> Z. Li, T. Wang, and S. Arora. <em>What Happens after SGD Reaches Zero Loss? — A Mathematical Framework</em>. International Conference on Learning Representations (ICLR), 2022. <a href="https://arxiv.org/abs/2110.06914" target="_blank" rel="noopener">arXiv:2110.06914</a></li>
+    <li id="ref-6"><strong>[6]</strong> X. Gu, K. Lyu, L. Huang, and S. Arora. <em>Why (and When) does Local SGD Generalize Better than SGD?</em> International Conference on Learning Representations (ICLR), 2023. <a href="https://arxiv.org/abs/2303.01215" target="_blank" rel="noopener">arXiv:2303.01215</a></li>
+    <li id="ref-7"><strong>[7]</strong> R. Wang, S. Malladi, T. Wang, K. Lyu, and Z. Li. <em>The Marginal Value of Momentum for Small Learning Rate SGD</em>. International Conference on Learning Representations (ICLR), 2024. <a href="https://arxiv.org/abs/2307.15196" target="_blank" rel="noopener">arXiv:2307.15196</a></li>
+    <li id="ref-8"><strong>[8]</strong> X. Li, H. Wen, and K. Lyu. <em>Adam Reduces a Unique Form of Sharpness: Theoretical Insights Near the Minimizer Manifold</em>. Advances in Neural Information Processing Systems (NeurIPS), 2025. <a href="https://arxiv.org/abs/2511.02773" target="_blank" rel="noopener">arXiv:2511.02773</a></li>
+    <li id="ref-9"><strong>[9]</strong> K. Zhang, H. Wen, X. Li, and K. Lyu. <em>Fine-Grained Analysis of Adam's Implicit Bias Near the Minimizer Manifold</em>. arXiv preprint arXiv:2612.00236, 2026. <a href="https://arxiv.org/abs/2612.00236" target="_blank" rel="noopener">arXiv:2612.00236</a></li>
+  </ol>
+</section>
+
+<!-- ===================== BACKMATTER: CITATION ===================== -->
+<section id="cite">
+  <h2>Citation<a class="hanchor" href="#cite" aria-label="Link to Citation">¶</a></h2>
+  <p>If this interactive tutorial or the underlying Adam Slow SDE analyses are helpful in your research, you may cite the tutorial along with the two primary Adam papers:</p>
+  <pre id="bibtex"><button type="button" class="copy-btn always" data-copy="#bibtex">Copy BibTeX</button><code>@misc{wen2026slowsde,
+  title  = {Slow SDEs Near a Minimizer Manifold: From Katzenberger (1991) to Adam's Implicit Bias},
+  author = {Wen, Haodong},
+  year   = {2026},
+  howpublished = {Interactive Research Tutorial},
+  url    = {https://hhhhhh-925.github.io/slow-sde/}
+}
+
+@inproceedings{li2025adam,
+  title     = {Adam Reduces a Unique Form of Sharpness: Theoretical Insights Near the Minimizer Manifold},
+  author    = {Li, Xinghan and Wen, Haodong and Lyu, Kaifeng},
+  booktitle = {Advances in Neural Information Processing Systems (NeurIPS)},
+  year      = {2025},
+  eprint    = {2511.02773},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.LG},
+  url       = {https://arxiv.org/abs/2511.02773}
+}
+
+@article{zhang2026finegrained,
+  title     = {Fine-Grained Analysis of Adam's Implicit Bias Near the Minimizer Manifold},
+  author    = {Zhang, Kaixin and Wen, Haodong and Li, Xinghan and Lyu, Kaifeng},
+  journal   = {arXiv preprint arXiv:2612.00236},
+  year      = {2026},
+  eprint    = {2612.00236},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.LG},
+  url       = {https://arxiv.org/abs/2612.00236}
+}</code></pre>
+</section>
+
+<!-- ===================== FOOTER ===================== -->
+<footer>
+  <p><strong>Slow SDEs Near a Minimizer Manifold</strong> · Interactive ML Theory Tutorial. All interactive figures and discrete optimizer trajectories are simulated live in your browser via HTML5 Canvas, inline SVG, and KaTeX.</p>
+  <p><a href="#top">Back to top ↑</a> · <a href="#synthesis">Six-paper table</a> · <a href="#refs">References</a></p>
+</footer>
+
+</main>
+</div>
+
+<button type="button" id="btt" aria-label="Back to top">&uarr;</button>
+
+<!-- Core UX + Hero 3D Unit-Sphere Experiment + 3 Live Interactive Scientific Instruments -->
+<script defer src="./js/blog-core.js"></script>
+<script defer src="./js/hero-paths-data.js"></script>
+<script defer src="./js/hero-sphere-renderer.js"></script>
+<script defer src="./js/hero-manifold-3d.js"></script>
+<script defer src="./js/widget-valley-ito.js"></script>
+<script defer src="./js/widget-ellipse-adam.js"></script>
+<script defer src="./js/widget-alpha-regime.js"></script>
+</body>
+</html>
