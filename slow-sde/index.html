@@ -69,19 +69,25 @@
        ====================================================================== -->
   <figure class="wide hero-figure" id="fig-hero-3d">
     <div class="fig-head">
-      <div class="fig-title">Figure 1. Fast normal collapse and slow tangential drift on a level minimizer manifold $\Gamma$</div>
-      <div class="fig-legend" aria-label="Figure legend">
-        <span class="leg-item"><i class="leg-swatch" style="background:#D85E90"></i>Manifold $\Gamma$</span>
-        <span class="leg-item"><i class="leg-swatch" style="background:#146CA7"></i>Iterates $\boldsymbol{\theta}_k$</span>
-        <span class="leg-item"><i class="leg-swatch" style="background:#D6654B"></i>Projection $\Phi(\boldsymbol{\theta}_k)$ &amp; Slow SDE</span>
-        <span class="leg-item"><i class="leg-swatch" style="background:#6C58A6"></i>Normal drop</span>
-      </div>
+      <div class="fig-kicker">Interactive 3D Experiment &middot; 12.8M Discrete Steps on the Unit Sphere</div>
+      <div class="fig-title">Figure 1. Five optimizers after reaching zero loss on the unit-sphere minimizer manifold $\Gamma = \mathbb{S}^2$</div>
     </div>
     <div id="hero-manifold-3d" class="widget-stage hero-stage">
-      <div class="widget-placeholder">Loading interactive 3D manifold&hellip;</div>
+      <div class="widget-placeholder">Loading interactive 3D unit-sphere experiment&hellip;</div>
     </div>
-    <figcaption>
-      Simulated live in your browser on the exact curved valley $L(u,s)=\frac{1}{2}\kappa(u)s^2$ with level minimizer manifold $\Gamma$ ($\nabla L|_\Gamma = 0$) and $7.5\times$ curvature contrast from sharp (left) to flat (right). Drag anywhere on the canvas to orbit $360^\circ$, switch between Label-Noise SGD, Adam ($2$-scheme), and Large-LR GD (Edge of Stability), or vary $\eta$ and $\sigma$.
+    <figcaption class="hero-caption">
+      <p>
+        <strong>Real $1.28 \times 10^7$-step discrete experiment on $\Gamma = \mathbb{S}^2$.</strong> Five optimizers start from the same off-manifold point $\boldsymbol{\theta}_0 = (1.14, -0.70, 0.32)$ and optimize sample loss $\frac{1}{2}(f(\boldsymbol{\theta}) - \xi)^2$ under the identical label-noise stream $\xi = \pm 0.65$ ($\eta = 0.0025$, slow horizon $T = k\eta^2 = 80$), where $f(\boldsymbol{\theta}) = q\exp\!\big(0.8(1 - \mathbf{u}^\top\boldsymbol{\theta}) - q/2\big)$ with $q = (\|\boldsymbol{\theta}\|^2 - 1)/2$ and $\mathbf{u} = (2,2,3)/\sqrt{17}$. Watch three acts unfold: <strong>(01) Fast Mixing</strong> onto $\Gamma$ (mean clean loss drops $0.1544 \to 0.0007$ in $480$ steps), <strong>(02) Normal Oscillations</strong> across $\Gamma$ (steps $480 \to 1{,}280$: RMSProp crosses the sphere $40\times$ vs. Adam 2&rsquo;s $6\times$ due to $\beta_1 = 0.9$, all staying within $6.7\%$ of radius $1$), and <strong>(03) Slow SDE Manifold Drift</strong> along $\Gamma = \mathbb{S}^2$.
+      </p>
+      <ul class="hero-takeaways">
+        <li><strong>SGD</strong> drifts to the unique trace-of-Hessian minimum $\arg\min_\Gamma \operatorname{tr}(\mathbf{H}) = \mathbf{u}$ (<a href="#sgd-momentum">&sect;3</a>).</li>
+        <li><strong>RMSProp ($4\eta^2$) &amp; Adam 2-scheme ($4\eta^2$)</strong> collapse to within $0.003^\circ$ of each other (and $34.00^\circ$ from SGD), visually showing both Adam&rsquo;s distinct sharpness bias (<a href="#adam-2scheme">&sect;5</a>) and that $\beta_1$ drops out of the $2$-scheme slow limit.</li>
+        <li><strong>Adam 1.5-scheme ($4\eta^{3/2}$)</strong> takes a distinct path yet reaches the same fixed point, while <strong>Adam 1-scheme ($4\eta$)</strong> shifts to a distinct fixed point (<a href="#adam-multiscale">&sect;6</a>).</li>
+        <li><strong>One-parameter ablation:</strong> toggling RMSProp $1 - \beta_2$ from $4\eta^2 \to 12\eta$ moves RMSProp from $0.003^\circ$ next to Adam 2 to $0.44^\circ$ next to SGD.</li>
+      </ul>
+      <p class="hero-interact">
+        <strong>Explore:</strong> drag anywhere on the canvas to orbit $360^\circ$, click legend items to isolate paths (try hiding Adam 2 to inspect RMSProp underneath), toggle <code>Raw Iterates</code>, switch RMSProp $1 - \beta_2$ ($4\eta^2 \leftrightarrow 12\eta$), or jump straight to <code>Overview</code>.
+      </p>
     </figcaption>
   </figure>
 
@@ -111,7 +117,7 @@
   <section id="roadmap">
     <h2>0. The 35-Year Lineage &amp; Notation Map<a class="hanchor" href="#roadmap">&para;</a></h2>
     <p>
-      The Slow SDE theory of implicit bias grew through six landmark papers spanning thirty-five years. Rather than treating them as six disconnected technical edifices, watch how each paper either unpacks one geometric derivative of the previous theorem, swaps out the underlying convergence proof engine, or shatters a timescale assumption.
+      The Slow SDE theory of implicit bias grew through six landmark papers spanning thirty-five years. Every split on the unit sphere in <a href="#fig-hero-3d">Figure 1</a>&mdash;SGD finding $\arg\min_\Gamma\operatorname{tr}(\mathbf{H})$, RMSProp and Adam $2$-scheme collapsing together independently of $\beta_1$, Adam $1.5$-scheme arriving at the same destination via a different path, and $\alpha = 1$ shifting both Adam and RMSProp ($12\eta$) to new fixed points&mdash;is predicted by this single lineage. Rather than treating these six papers as disconnected technical edifices, watch how each one either unpacks a geometric derivative of the previous theorem, swaps out the underlying convergence proof engine, or shatters a timescale assumption.
     </p>
 
     <figure class="wide svg-figure" id="fig-lineage">
@@ -1652,8 +1658,10 @@
 
 <button type="button" id="btt" aria-label="Back to top">&uarr;</button>
 
-<!-- Core UX + 4 Live Interactive Scientific Instruments -->
+<!-- Core UX + Hero 3D Unit-Sphere Experiment + 3 Live Interactive Scientific Instruments -->
 <script defer src="./js/blog-core.js"></script>
+<script defer src="./js/hero-paths-data.js"></script>
+<script defer src="./js/hero-sphere-renderer.js"></script>
 <script defer src="./js/hero-manifold-3d.js"></script>
 <script defer src="./js/widget-valley-ito.js"></script>
 <script defer src="./js/widget-ellipse-adam.js"></script>
